@@ -7,12 +7,20 @@
 <title>Djembé Coach → Batterie</title>
 <meta name="claude:search" content="Coach rythmique interactif pour s'entraîner au djembé en préparation à la batterie. Un métronome et une piste défilante de cibles basse et tonique notent chaque frappe (parfait, bien, trop tôt, trop tard) avec l'écart en millisecondes. Cinq exercices progressifs, interface sombre façon jeu de rythme.">
 
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Djembé Coach">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>🥁 Djembé Coach <small>→ Batterie</small></h1>
   <div class="head-actions">
+    <button id="btnInstall" class="ghost" hidden>📲 Installer</button>
     <button id="btnDash" class="ghost">📊 Progrès</button>
     <button id="btnFull" class="ghost" title="Plein écran">⛶</button>
   </div>
@@ -88,6 +96,12 @@
   <h3>🔥 8 mesures à ≥ 88 % !</h3>
   <p>Passer au palier <b id="nextBpm"></b> BPM ?</p>
   <div class="dlg-actions"><button id="lvlNo" class="big">Rester</button><button id="lvlYes" class="big primary">+5 BPM</button></div>
+</dialog>
+
+<dialog id="dlgInstall">
+  <h3>📲 Installer l'appli</h3>
+  <div id="installBody"></div>
+  <div class="dlg-actions"><button id="installClose" class="big primary">OK</button></div>
 </dialog>
 
 <dialog id="dlgDash">

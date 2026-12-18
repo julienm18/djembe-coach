@@ -809,3 +809,22 @@ addEventListener('keydown', e => {
 });
 
 renderExList(); syncUI(); requestAnimationFrame(draw);
+
+// ---------- Appli installable (PWA) ----------
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; });
+addEventListener('appinstalled', () => { $('btnInstall').hidden = true; installEvt = null; });
+const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isSafariMac = !isIOS && /Safari/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua);
+if (!standalone && (isIOS || isSafariMac)) $('btnInstall').hidden = false;   // pas d'invite automatique : on explique
+$('btnInstall').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('btnInstall').hidden = true; return; }
+  $('installBody').innerHTML = isIOS
+    ? `<p>Sur iPhone / iPad, dans <b>Safari</b> :</p><ol><li>Touche le bouton <b>Partager</b> (carré avec une flèche).</li><li>Choisis <b>Sur l'écran d'accueil</b>.</li><li>Touche <b>Ajouter</b>.</li></ol>`
+    : `<p>Sur Mac, dans <b>Safari</b> :</p><ol><li>Menu <b>Fichier</b> → <b>Ajouter au Dock…</b></li><li>Clique sur <b>Ajouter</b>.</li></ol><p class="hint">Avec Chrome ou Edge, le bouton Installer ouvre directement l'installation.</p>`;
+  $('dlgInstall').showModal();
+};
+$('installClose').onclick = () => $('dlgInstall').close();
+
