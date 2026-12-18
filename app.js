@@ -351,7 +351,7 @@ function startCalibration() {
 function calibHit(t) {
   const c = S.calib; let bi = -1, best = 1e9;
   c.clicks.forEach((ct, i) => { if (Math.abs(t - ct) < Math.abs(best)) { best = t - ct; bi = i; } });
-  if (Math.abs(best) < .25 && !c.offs.has(bi)) {          // une seule frappe retenue par clic
+  if (Math.abs(best) < .4 && !c.offs.has(bi)) {          // une seule frappe retenue par clic
     c.offs.set(bi, best * 1000);
     $('calibMsg').textContent = `Frappe ${c.offs.size}/${CAL_N} : ${best*1000 > 0 ? '+' : ''}${(best*1000).toFixed(0)} ms`;
   }
