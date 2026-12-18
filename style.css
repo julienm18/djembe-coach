@@ -259,3 +259,9 @@ th{color:var(--mut);font-weight:500}
 .feet-hint{grid-column:1/-1;margin:0;font-size:.8rem;color:var(--mut);display:none}
 .pads.feet.guided .feet-hint{display:block}
 .pads.feet.guided .pad{opacity:.7}
+
+/* Mode morceau */
+.filein{width:100%;margin:6px 0;font-size:.85rem;color:var(--mut)}
+.filein::file-selector-button{background:#1a1e40;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-right:10px;cursor:pointer}
+input.num{width:80px;font-size:16px;background:#0a0c1e;border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center;color:var(--txt)}
+.songbtns{flex-wrap:wrap;margin:6px 0}.songbtns button{flex:1}

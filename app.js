@@ -99,7 +99,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -109,7 +109,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -305,7 +305,7 @@ function scheduler() {
 }
 function scheduleMeasure(t0) {
   const idx = S.measureIdx++;
-  if (S.ex.accel && idx > 1) { S.bpm = Math.min(S.ex.accel.max, S.bpm + S.ex.accel.step); syncUI(); }  // accélération auto
+  if (S.ex.accel && idx > 1 && !S.songPlaying) { S.bpm = Math.min(S.ex.accel.max, S.bpm + S.ex.accel.step); syncUI(); }  // accélération auto
   const bd = beatDur(), bpm = beatsPerMeasure();
   const countIn = idx === 0;
   const [on, off] = S.mute.split(':').map(Number);          // ex. 3:1 = 3 mesures avec clic, 1 muette
@@ -315,10 +315,10 @@ function scheduleMeasure(t0) {
     const t = t0 + (b + s / S.sub) * bd;
     const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
     const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
-    if (!muted) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl, say: countIn && s === 0 ? b + 1 : 0 });
+    if (!muted && !(S.songPlaying && !countIn && !S.songClick)) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl, say: countIn && s === 0 ? b + 1 : 0 });
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
-  if (!countIn && !muted && S.accomp !== '0') queueAccomp(t0, bd, bpm, idx);
+  if (!countIn && !muted && S.accomp !== '0' && !S.songPlaying) queueAccomp(t0, bd, bpm, idx);
   S.clickQ.sort((a, b) => a.t - b.t);
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
   const pat = currentPattern(idx);
@@ -464,6 +464,7 @@ function updateTrend() {
 
 // Bilan de mesure : appelé dans la boucle d'affichage
 function checkMeasures(now) {
+  if (S.songPlaying && now > S.songEnd) { stop(); return; }
   if (S.demo) { const m = S.measures.find(m => m.idx === 2); if (m && now > m.end + .3) stop(); return; }
   for (const m of S.measures) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
@@ -477,7 +478,7 @@ function checkMeasures(now) {
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
     if (S.loopTarget) loopStep(acc);
     $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
-    if (S.streak >= 8 && S.ex.id !== 'free' && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
+    if (S.streak >= 8 && S.ex.id !== 'free' && !S.songPlaying && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
       S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
     }
   }
@@ -497,7 +498,8 @@ function start() {
   updateGameHud();
   S.nextMeasureTime = ctx.currentTime + .15;
   S.loopTarget = 0;
-  if (S.loop.on && !S.ex.accel && !S.demo) {                             // mode boucle : on démarre plus lent que l'objectif
+  if (S.songOn && S.song && !S.demo) songStart(ctx);
+  if (S.loop.on && !S.ex.accel && !S.demo && !S.songPlaying) {                             // mode boucle : on démarre plus lent que l'objectif
     S.loopTarget = S.bpm; S.loopClean = 0; S.loopDone = false;
     S.bpm = Math.max(50, S.bpm - S.loop.drop); syncUI();
   }
@@ -509,7 +511,8 @@ function start() {
 function stop() {
   S.running = false; clearInterval(S.timer);
   if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
-  if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
+  if (S.songPlaying) songStop();
+  else if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); S.accBus.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => { S.master.gain.value = S.vol; S.accBus.gain.value = S.accVol; }, 150); }
   $('btnStart').textContent = '▶ JOUER';
   if (S.demo) { S.demo = false; $('btnListen').textContent = '👂 Écouter'; FX.judge = null; return; }
@@ -1062,7 +1065,7 @@ function syncLoopUI() {
 }
 function syncUI() {
   syncLoopUI();
-  $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
+  $('bpm').value = S.bpm; $('bpmVal').textContent = Math.round(S.bpm * 10) / 10;
   $('mute').value = S.mute; $('accomp').value = S.accomp; $('accVol').value = S.accVol; $('clickSound').value = S.clickSound; $('voice').checked = S.voice; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
   $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
@@ -1573,4 +1576,175 @@ $('instrument').onchange = e => {
   $('learnMsg').textContent = I.single ? '' : `Nouvel instrument : relance « Apprendre » pour régler la séparation ${I.low} / ${I.high}.`;
 };
 applyInstrument();
+
+// ---------- Jouer sur un morceau : fichier local, tempo (tap / détection), ralenti sans changer la hauteur ----------
+S.song = null; S.songBufs = {}; S.songName = ''; S.songBpm = 0; S.songFirst = 0; S.songOn = false; S.songPlaying = false;
+const songMsg = t => { $('songMsg').innerHTML = t; };
+function songBus() {
+  const ctx = ensureCtx();
+  if (!S.songBus) { S.songBus = ctx.createGain(); S.songBus.connect(ctx.destination); }
+  S.songBus.gain.value = S.songVol; return S.songBus;
+}
+function songSave() {
+  if (!S.songName) return;
+  store.songs = store.songs || {}; store.songs[S.songName] = { bpm: S.songBpm, first: S.songFirst }; saveStore();
+}
+function songReady() { return S.song && S.songBufs[S.songSpeed]; }
+
+// Lecture synchronisée : la 1re mesure notée tombe pile sur le 1er temps du morceau
+function songStart(ctx) {
+  const buf = S.songBufs[S.songSpeed];
+  if (!S.songBpm) { songMsg('⚠️ Indique le tempo du morceau (ou « Détecter »).'); return; }
+  if (!buf) { songMsg('⏳ Préparation de la vitesse en cours… réessaie dans un instant.'); return; }
+  S.songPrevBpm = S.bpm; S.bpm = S.songBpm * S.songSpeed; syncUI();
+  const md = beatsPerMeasure() * 60 / S.bpm, F = S.songFirst / S.songSpeed;
+  const Tc = ctx.currentTime + .3; S.nextMeasureTime = Tc;            // mesure de décompte
+  const T1 = Tc + md;                                                  // 1re mesure notée = 1er temps du morceau
+  let when, off;
+  if (F >= md) { when = Tc; off = F - md; } else { when = T1 - F; off = 0; }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(songBus()); src.start(when, off);
+  S.songSrc = src; S.songEnd = when + buf.duration - off; S.songPlaying = true;
+}
+function songStop() {
+  try { S.songSrc && S.songSrc.stop(); } catch {}
+  S.songSrc = null; S.songPlaying = false;
+  if (S.songPrevBpm) { S.bpm = S.songPrevBpm; S.songPrevBpm = 0; syncUI(); }
+}
+
+// Chargement du fichier (reste sur l'appareil)
+$('songFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  songMsg('⏳ Chargement…');
+  try {
+    const ctx = ensureCtx();
+    const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+    S.song = buf; S.songBufs = { 1: buf }; S.songName = f.name;
+    const saved = store.songs?.[f.name];
+    songMsg(`🎵 <b>${esc(f.name)}</b> · ${Math.floor(buf.duration / 60)} min ${String(Math.round(buf.duration % 60)).padStart(2, '0')}`);
+    if (saved) { S.songBpm = saved.bpm; S.songFirst = saved.first; syncSongUI(); songMsg($('songMsg').innerHTML + ' · réglages retrouvés'); }
+    else await songDetect();
+    S.songOn = true; $('songOn').checked = true;
+    if (S.songSpeed !== 1) prepareSpeed(S.songSpeed);
+  } catch (err) { songMsg('❌ Fichier illisible : ' + esc(err.message || err)); }
+};
+function syncSongUI() {
+  $('songBpm').value = S.songBpm ? S.songBpm.toFixed(1) : ''; $('songFirst').value = S.songFirst.toFixed(2);
+  $('songSpeed').value = String(S.songSpeed); $('songClick').checked = S.songClick; $('songVol').value = S.songVol; $('songOn').checked = S.songOn;
+}
+
+// Détection automatique : enveloppe d'attaques puis recherche fine tempo + phase (peigne)
+function onsetEnvelope(buf, maxSec = 90) {
+  const sr = buf.sampleRate, n = Math.min(buf.length, sr * maxSec), ds = 4, hop = 128;
+  const chs = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i));
+  const mono = new Float32Array(Math.floor(n / ds));
+  for (let i = 0; i < mono.length; i++) { let v = 0; for (const c of chs) v += c[i * ds]; mono[i] = v / chs.length; }
+  const fps = sr / ds / hop, env = new Float32Array(Math.floor(mono.length / hop));
+  let prev = 0;
+  for (let k = 0; k < env.length; k++) {
+    let e = 0; for (let i = k * hop; i < (k + 1) * hop; i++) e += mono[i] * mono[i];
+    const l = Math.log(1e-6 + e); env[k] = Math.max(0, l - prev); prev = l;
+  }
+  return { env, fps };
+}
+function combScore(env, fps, bpm, phase) {
+  const L = 60 * fps / bpm; let sc = 0;
+  for (let p = phase; p < env.length - 1; p += L) { const i = Math.floor(p), f = p - i; sc += env[i] * (1 - f) + env[i + 1] * f; }
+  return sc;
+}
+function detectTempo(buf) {
+  const { env, fps } = onsetEnvelope(buf);
+  let best = { sc: -1 };
+  for (let bpm = 60; bpm <= 180; bpm += 1) {                 // recherche grossière (préférence douce autour de 110 BPM)
+    const L = 60 * fps / bpm, w = Math.exp(-((Math.log2(bpm / 110)) ** 2) / .5);
+    for (let ph = 0; ph < L; ph += 1) { const sc = combScore(env, fps, bpm, ph) / (env.length / L) * w; if (sc > best.sc) best = { sc, bpm, ph }; }
+  }
+  let fine = best;
+  for (let bpm = best.bpm - 1.5; bpm <= best.bpm + 1.5; bpm += .05) {   // recherche fine
+    const L = 60 * fps / bpm;
+    for (let ph = 0; ph < L; ph += .25) { const sc = combScore(env, fps, bpm, ph); if (sc > (fine.raw || -1)) fine = { raw: sc, bpm, ph }; }
+  }
+  // 1er temps = premier point de la grille où il y a vraiment une attaque (la grille peut commencer dans le silence)
+  const L = 60 * fps / fine.bpm, at = p => { let m = 0; for (let i = Math.max(0, Math.floor(p) - 2); i <= Math.min(env.length - 1, Math.floor(p) + 2); i++) m = Math.max(m, env[i]); return m; };
+  const vals = []; for (let p = fine.ph; p < env.length - 2; p += L) vals.push(at(p));
+  const med = [...vals].sort((a, b) => a - b)[vals.length >> 1] || 0;
+  let ph = fine.ph; while (ph + L < env.length && at(ph) < med * .5) ph += L;
+  return { bpm: Math.round(fine.bpm * 10) / 10, first: ph / fps };
+}
+async function songDetect() {
+  if (!S.song) { songMsg('Charge d’abord un morceau.'); return; }
+  const base = $('songMsg').innerHTML.split('<br>')[0];
+  songMsg(base + '<br>🔎 Analyse du tempo…'); await new Promise(r => setTimeout(r, 30));
+  const r = detectTempo(S.song);
+  S.songBpm = r.bpm; S.songFirst = r.first; syncSongUI(); songSave();
+  songMsg(base + `<br>🔎 Tempo estimé <b>${r.bpm} BPM</b>, 1er temps à ${r.first.toFixed(2)} s. Vérifie avec « Écouter » : si c’est le double ou la moitié, corrige le chiffre ; si le « 1 » tombe à côté, tape les temps.`);
+}
+$('btnSongDetect').onclick = songDetect;
+
+// Écoute + tap tempo : tape sur chaque temps en commençant sur un « 1 »
+let preview = null;
+$('btnSongPreview').onclick = () => {
+  if (preview) { try { preview.src.stop(); } catch {} preview = null; $('btnSongPreview').textContent = '▶ Écouter'; $('btnSongTap').disabled = true; return; }
+  if (!S.song) { songMsg('Charge d’abord un morceau.'); return; }
+  const ctx = ensureCtx(), src = ctx.createBufferSource(); src.buffer = S.song; src.connect(songBus());
+  const t0 = ctx.currentTime + .1; src.start(t0);
+  preview = { src, t0, taps: [] }; src.onended = () => { if (preview?.src === src) $('btnSongPreview').onclick(); };
+  $('btnSongPreview').textContent = '■ Stop'; $('btnSongTap').disabled = false;
+};
+function songTap() {
+  if (!preview) return;
+  const pos = S.ctx.currentTime - preview.t0 - S.latency / 1000;
+  const T = preview.taps; if (T.length && pos - T[T.length - 1] > 2.5) T.length = 0;   // pause > 2,5 s : on recommence
+  T.push(pos);
+  if (T.length >= 4) {                                        // régression linéaire : pente = durée d'un temps
+    const n = T.length, xs = T.map((_, i) => i), mx = (n - 1) / 2, my = T.reduce((a, b) => a + b) / n;
+    const slope = xs.reduce((a, x, i) => a + (x - mx) * (T[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+    S.songBpm = Math.round(600 / slope) / 10; S.songFirst = Math.max(0, my - slope * mx); syncSongUI(); songSave();
+    songMsg(`👆 ${n} frappes · <b>${S.songBpm} BPM</b>, 1er temps à ${S.songFirst.toFixed(2)} s`);
+  } else songMsg(`👆 Continue à taper sur les temps… (${T.length}/4)`);
+}
+$('btnSongTap').addEventListener('pointerdown', e => { e.preventDefault(); songTap(); });
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 't' && preview && !e.repeat && e.target.tagName !== 'INPUT') songTap(); });
+
+// Ralenti sans changer la hauteur : WSOLA (fenêtres qui se recouvrent, recalées sur la forme d'onde)
+async function stretch(buf, speed, onProgress) {
+  const ctx = ensureCtx(), L = buf.length, N = 2048, Hs = N / 2, Ha = Hs * speed, tol = 512;
+  const outLen = Math.floor(L / speed), chs = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i));
+  const out = ctx.createBuffer(chs.length, outLen + N, buf.sampleRate), outs = chs.map((_, i) => out.getChannelData(i));
+  const mono = new Float32Array(L); for (const c of chs) for (let i = 0; i < L; i++) mono[i] += c[i];
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * i / N);
+  const frames = Math.ceil(outLen / Hs); let prev = 0;
+  const corr = (a, b, step) => { let s = 0; for (let i = 0; i < N; i += step) s += mono[a + i] * mono[b + i]; return s; };
+  for (let k = 0; k < frames; k++) {
+    let best = Math.min(L - N - 1, Math.round(k * Ha));
+    if (k > 0 && best > tol && best < L - N - tol - 1) {
+      const nat = Math.min(L - N - 1, prev + Hs); let bs = -Infinity, c = best;
+      for (let d = -tol; d <= tol; d += 8) { const v = corr(best + d, nat, 8); if (v > bs) { bs = v; c = best + d; } }
+      let b2 = c; bs = -Infinity;
+      for (let d = -8; d <= 8; d++) { const v = corr(c + d, nat, 4); if (v > bs) { bs = v; b2 = c + d; } }
+      best = b2;
+    }
+    if (best < 0) best = 0;
+    const o = k * Hs;
+    for (let ch = 0; ch < chs.length; ch++) { const src = chs[ch], dst = outs[ch]; for (let i = 0; i < N && o + i < dst.length; i++) dst[o + i] += src[best + i] * win[i]; }
+    prev = best;
+    if (k % 300 === 0) { onProgress && onProgress(k / frames); await new Promise(r => setTimeout(r, 0)); }
+  }
+  return out;
+}
+async function prepareSpeed(sp) {
+  if (!S.song || S.songBufs[sp]) return;
+  const job = S.songJob = {};
+  const buf = await stretch(S.song, sp, p => job === S.songJob && songMsg(`⏳ Préparation à ${Math.round(sp * 100)} % : ${Math.round(p * 100)} %`));
+  if (job !== S.songJob) return;
+  S.songBufs[sp] = buf; songMsg(`✅ Vitesse ${Math.round(sp * 100)} % prête (hauteur conservée) · tempo joué ${Math.round(S.songBpm * sp * 10) / 10} BPM`);
+}
+
+// Réglages
+$('songOn').onchange = e => { S.songOn = e.target.checked; if (S.songOn && !S.song) songMsg('Charge un fichier audio pour commencer.'); };
+$('songBpm').onchange = e => { S.songBpm = Math.max(40, Math.min(240, +e.target.value || 0)); songSave(); };
+$('songFirst').onchange = e => { S.songFirst = Math.max(0, +e.target.value || 0); songSave(); };
+$('songSpeed').onchange = e => { S.songSpeed = +e.target.value; saveSettings(); prepareSpeed(S.songSpeed); };
+$('songClick').onchange = e => { S.songClick = e.target.checked; saveSettings(); };
+$('songVol').oninput = e => { S.songVol = +e.target.value; if (S.songBus) S.songBus.gain.value = S.songVol; saveSettings(); };
+syncSongUI();
 
