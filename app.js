@@ -160,10 +160,14 @@ function scheduleMeasure(t0) {
 
 // ---------- Micro / détection d'attaques (AudioWorklet) ----------
 const WORKLET = `
+// Détecteur d'attaques. Anti-doubles : juste après une frappe, un nouveau son doit être presque aussi fort
+// que la frappe précédente (seuil qui redescend en ~0,3 s) ; la résonance grave du djembé, plus faible, est ignorée.
 class Onset extends AudioWorkletProcessor {
   constructor(){ super();
     this.th=.1; this.cool=.1; this.last=-9; this.l1=0; this.l2=0; this.pend=null; this.pk=0; this.blk=0;
     this.a=1-Math.exp(-2*Math.PI*200/sampleRate);
+    this.dec=Math.exp(-1/(.01*sampleRate)); this.b=1-Math.exp(-1/(.03*sampleRate));
+    this.env=0; this.avg=0; this.armed=true; this.lastPk=0; this.nearW=null; this.near=-9;
     this.port.onmessage=e=>{ if(e.data.th!=null)this.th=e.data.th; if(e.data.cool!=null)this.cool=e.data.cool; };
   }
   process(inputs){
@@ -171,11 +175,17 @@ class Onset extends AudioWorkletProcessor {
     for(let i=0;i<ch.length;i++){
       const x=ch[i]; this.l1+=this.a*(x-this.l1); this.l2+=this.a*(this.l1-this.l2);
       const hp=x-this.l2, ax=Math.abs(x); if(ax>this.pk) this.pk=ax;
+      const t=currentTime+i/sampleRate;
+      const need=Math.max(this.th, this.lastPk*.7*Math.exp(-(t-this.last)/.3));
       if(this.pend){ const p=this.pend; p.lo+=this.l2*this.l2; p.hi+=hp*hp; if(ax>p.pk)p.pk=ax;
-        if(++p.n>=sampleRate*.03){ this.port.postMessage({hit:p.t,lo:p.lo,hi:p.hi,pk:p.pk}); this.pend=null; } }
-      else { const t=currentTime+i/sampleRate;
-        if(ax>this.th && t-this.last>this.cool){ this.last=t; this.pend={t,lo:0,hi:0,n:0,pk:ax}; }
-        else if(ax>this.th*.6 && ax<=this.th && t-this.last>this.cool && t-(this.near||0)>.15){ this.near=t; this.port.postMessage({near:ax,t}); } }
+        if(++p.n>=sampleRate*.06){ this.port.postMessage({hit:p.t,lo:p.lo,hi:p.hi,pk:p.pk}); this.lastPk=p.pk; this.pend=null; }
+        continue; }
+      if(ax>need && t-this.last>this.cool){
+        this.last=t; this.nearW=null; this.pend={t,lo:0,hi:0,n:0,pk:ax}; continue; }
+      // « presque » : le son monte au-dessus de 60 % du seuil mais ne le franchit pas dans les 20 ms
+      if(!this.nearW && ax>need*.6 && t-this.last>.25 && t-this.near>.15) this.nearW={t,pk:ax,n:0};
+      if(this.nearW){ const w=this.nearW; if(ax>w.pk)w.pk=ax;
+        if(++w.n>=sampleRate*.02){ this.port.postMessage({near:w.pk,t:w.t}); this.near=w.t; this.nearW=null; } }
     }
     if(++this.blk>=6){ this.port.postMessage({lvl:this.pk}); this.pk=0; this.blk=0; }
     return true;
@@ -202,6 +212,7 @@ async function toggleMic() {
       if (d.lvl != null) { $('meterBar').style.width = Math.min(100, d.lvl / .6 * 100) + '%'; S.wiz?.onLevel?.(d.lvl); return; }
       if (d.near != null) { diagAdd({ t: d.t, pk: d.near, near: true }); return; }
       const ratio = d.lo / (d.lo + d.hi + 1e-12);
+      if (ratio < .1 && !S.wiz) { diagAdd({ t: d.hit, pk: d.pk, ratio, kind: 'tone', res: 'clic métronome ignoré' }); return; }
       if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); diagAdd({ t: d.hit, pk: d.pk, ratio, res: 'assistant' }); return; }
       const kind = ratio >= S.bal ? 'bass' : 'tone';
       $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? 'BASSE' : 'TONIQUE/CLAQUÉE'} (graves ${(ratio*100|0)} %)`;
@@ -1015,18 +1026,21 @@ loadCustom(); renderExList();
 S.diag = [];
 const DOUBLE_MS = 150;
 function diagAdd(e) {
-  const prev = [...S.diag].reverse().find(x => !x.near);
+  e.clic = e.res === 'clic métronome ignoré';
+  const prev = [...S.diag].reverse().find(x => !x.near && !x.clic);
   if (!e.near && prev) e.gap = (e.t - prev.t) * 1000;
-  e.double = !e.near && e.gap != null && e.gap < DOUBLE_MS;
+  if (e.clic) delete e.gap;
+  e.double = !e.near && !e.clic && e.gap != null && e.gap < DOUBLE_MS;
   S.diag.push(e); if (S.diag.length > 300) S.diag.shift();
   if ($('diag').open) renderDiag();
 }
 function diagStats() {
-  const hits = S.diag.filter(e => !e.near), near = S.diag.filter(e => e.near);
+  const hits = S.diag.filter(e => !e.near && !e.clic), near = S.diag.filter(e => e.near), clics = S.diag.filter(e => e.clic);
   const pct = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) : null;
   const bass = hits.filter(e => e.kind === 'bass'), tone = hits.filter(e => e.kind === 'tone');
   const tips = [];
   const dbl = hits.filter(e => e.double).length;
+  if (clics.length >= 3) tips.push(`Le micro entend le clic du métronome (${clics.length} fois, ignoré) : mets un casque ou baisse le volume du clic.`);
   if (dbl >= 2 && dbl > hits.length * .1) tips.push(`${dbl} doubles détections (moins de ${DOUBLE_MS} ms d’écart) : augmente le temps mort (actuellement ${S.cool} ms) ou le seuil.`);
   if (near.length >= 3 && near.length > hits.length * .2) tips.push(`${near.length} frappes juste sous le seuil : baisse le seuil (actuellement ${(+S.th).toFixed(2)}) si ce sont de vraies frappes.`);
   const pks = hits.map(e => e.pk).sort((a, b) => a - b);
@@ -1038,16 +1052,16 @@ function diagStats() {
   const out = hits.filter(e => e.res === 'hors temps').length;
   if (out >= 3 && out > hits.length * .2) tips.push(`${out} frappes hors temps : bruit capté (clic dans le micro ? mets un casque) ou latence à recalibrer.`);
   if (!tips.length && hits.length >= 8) tips.push('✔ Détection saine : rien d’anormal.');
-  return { hits: hits.length, near: near.length, dbl, mb: pct(bass.map(e => e.ratio)), mt: pct(tone.map(e => e.ratio)), tips };
+  return { hits: hits.length, near: near.length, clics: clics.length, dbl, mb: pct(bass.map(e => e.ratio)), mt: pct(tone.map(e => e.ratio)), tips };
 }
 function renderDiag() {
   const st = diagStats(), t0 = S.diag[0]?.t || 0;
-  $('diagStats').innerHTML = `<b>${st.hits}</b> frappes · <b>${st.near}</b> presque · <b>${st.dbl}</b> doubles · graves moyens : basse <b>${st.mb ?? '—'} %</b>, tonique <b>${st.mt ?? '—'} %</b>`;
+  $('diagStats').innerHTML = `<b>${st.hits}</b> frappes · <b>${st.near}</b> presque · <b>${st.dbl}</b> doubles · <b>${st.clics}</b> clics captés · graves moyens : basse <b>${st.mb ?? '—'} %</b>, tonique <b>${st.mt ?? '—'} %</b>`;
   $('diagTips').innerHTML = st.tips.map(t => `<li>${esc(t)}</li>`).join('') || '<li>Frappe quelques coups pour voir le diagnostic.</li>';
   $('diagBody').innerHTML = S.diag.slice(-14).reverse().map(e => `<tr class="${e.near ? 'near' : e.double ? 'dbl' : ''}">
     <td>${((e.t - t0)).toFixed(2)} s</td><td>${e.pk.toFixed(2)}</td>
     <td>${e.near ? '—' : Math.round(e.ratio * 100) + ' %'}</td>
-    <td>${e.near ? 'sous le seuil' : e.kind === 'bass' ? 'Basse' : 'Tonique'}</td>
+    <td>${e.near ? 'sous le seuil' : e.clic ? 'clic' : e.kind === 'bass' ? 'Basse' : 'Tonique'}</td>
     <td>${e.gap != null ? Math.round(e.gap) + ' ms' : '—'}${e.double ? ' ⚠' : ''}</td>
     <td>${esc(e.res || '')}</td></tr>`).join('');
 }
