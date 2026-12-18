@@ -363,7 +363,7 @@ function finishCalibration() {
   const med = median(all), kept = all.filter(v => Math.abs(v - med) <= 25);
   const avg = kept.reduce((a, b) => a + b, 0) / kept.length;
   const spread = Math.sqrt(kept.reduce((a, b) => a + (b - avg) ** 2, 0) / kept.length);
-  S.latency = Math.max(-80, Math.min(80, Math.round(avg)));
+  S.latency = Math.max(-300, Math.min(300, Math.round(avg)));
   $('calibMsg').textContent = `✔ Décalage : ${avg.toFixed(0)} ms (${kept.length} frappes gardées, ${all.length - kept.length} écartées, régularité ±${spread.toFixed(0)} ms)` +
     (spread > 15 ? ' — frappes irrégulières, recommence pour plus de précision.' : '');
   syncUI(); saveSettings();
