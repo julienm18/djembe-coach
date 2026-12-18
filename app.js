@@ -65,10 +65,16 @@ function currentPattern() {
 }
 
 // Planificateur à anticipation (pattern « A Tale of Two Clocks »)
-const LOOKAHEAD = .12;
+const LOOKAHEAD = .12;   // clics confiés à l'audio 120 ms à l'avance
+const VIS_AHEAD = 4;     // cibles préparées 4 s à l'avance pour remplir toute la piste
 function scheduler() {
   const ctx = S.ctx;
-  while (S.nextMeasureTime < ctx.currentTime + LOOKAHEAD) scheduleMeasure(S.nextMeasureTime);
+  while (S.nextMeasureTime < ctx.currentTime + VIS_AHEAD) scheduleMeasure(S.nextMeasureTime);
+  const lim = ctx.currentTime + LOOKAHEAD;
+  while (S.clickQ.length && S.clickQ[0].t < lim) {
+    const c = S.clickQ.shift();
+    if (c.t > ctx.currentTime - .02) click(c.t, c.lvl);    // on saute un clic déjà passé (onglet en arrière-plan)
+  }
 }
 function scheduleMeasure(t0) {
   const bd = beatDur(), bpm = beatsPerMeasure(), idx = S.measureIdx++;
@@ -80,7 +86,7 @@ function scheduleMeasure(t0) {
     const t = t0 + (b + s / S.sub) * bd;
     const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
     const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
-    if (!muted) click(t, lvl === 1.5 ? 1 : lvl);
+    if (!muted) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl });
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
@@ -209,7 +215,8 @@ function checkMeasures(now) {
       S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
     }
   }
-  $('hudMeasure').textContent = Math.max(0, S.measureIdx - 1);
+  const cur = S.measures.find(m => now >= m.start && now < m.end);
+  if (cur) $('hudMeasure').textContent = cur.idx;
   // purge
   const cut = now - 4;
   S.notes = S.notes.filter(n => n.time > cut);
@@ -220,7 +227,7 @@ function checkMeasures(now) {
 function start() {
   const ctx = ensureCtx();
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
-  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now() });
+  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [] });
   S.nextMeasureTime = ctx.currentTime + .15;
   S.running = true;
   S.timer = setInterval(scheduler, 25); scheduler();
