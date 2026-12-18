@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<title>Djembé Coach → Batterie</title>
+<meta name="claude:search" content="Coach rythmique interactif pour s'entraîner au djembé en préparation à la batterie. Un métronome et une piste défilante de cibles basse et tonique notent chaque frappe (parfait, bien, trop tôt, trop tard) avec l'écart en millisecondes. Cinq exercices progressifs, interface sombre façon jeu de rythme.">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🥁 Djembé Coach <small>→ Batterie</small></h1>
+  <div class="head-actions">
+    <button id="btnDash" class="ghost">📊 Progrès</button>
+    <button id="btnFull" class="ghost" title="Plein écran">⛶</button>
+  </div>
+</header>
+
+<div id="headphones" class="banner">🎧 <b>Casque recommandé</b> — sinon le micro capte le clic du métronome et compte de fausses frappes.</div>
+
+<main>
+  <section class="stage">
+    <div class="hud">
+      <div><span class="lbl">Exercice</span><span id="hudEx">—</span></div>
+      <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
+      <div><span class="lbl">Précision</span><span id="hudAcc">—</span></div>
+      <div><span class="lbl">Série ≥88 %</span><span id="hudStreak">0/8</span></div>
+      <div><span class="lbl">Tendance</span><span id="hudTrend">—</span></div>
+    </div>
+    <canvas id="track"></canvas>
+    <div class="pads">
+      <button class="pad tone" id="padTone">Tonique / Claquée<small>touche J</small></button>
+      <button class="pad bass" id="padBass">Basse<small>touche F</small></button>
+    </div>
+    <div class="transport">
+      <button id="btnStart" class="big primary">▶ Démarrer</button>
+      <button id="btnMic" class="big">🎤 Activer le micro</button>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <h2>Exercices</h2>
+    <div id="exList" class="exlist"></div>
+
+    <h2>Métronome</h2>
+    <label class="row">Tempo <b><span id="bpmVal">60</span> BPM</b></label>
+    <div class="bpmrow">
+      <button class="small" id="bpmMinus">−5</button>
+      <input type="range" id="bpm" min="50" max="120" value="60">
+      <button class="small" id="bpmPlus">+5</button>
+    </div>
+    <label class="row">Signature
+      <select id="sig"><option value="4/4">4/4</option><option value="6/8">6/8</option></select></label>
+    <label class="row">Subdivision du clic
+      <select id="subdiv"><option value="1">Noires</option><option value="2">Croches</option><option value="4">Doubles croches</option></select></label>
+    <label class="row check"><input type="checkbox" id="accent" checked> Accent sur le 1er temps</label>
+    <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
+
+    <h2>Détection micro</h2>
+    <div class="meter"><div id="meterBar"></div><div id="meterTh"></div></div>
+    <label class="row">Seuil (sensibilité) <b id="thVal">0.10</b></label>
+    <input type="range" id="th" min="0.01" max="0.6" step="0.01" value="0.10">
+    <button id="btnAutoTh" class="wide">🔇 Seuil automatique (silence puis frappes)</button>
+    <div id="autoThMsg" class="hint"></div>
+    <label class="row">Temps mort <b><span id="coolVal">100</span> ms</b></label>
+    <input type="range" id="cool" min="60" max="200" step="5" value="100">
+    <label class="row check"><input type="checkbox" id="ignorePitch"> Ignorer la hauteur (tempo uniquement)</label>
+    <label class="row">Équilibre Basse/Aigu <b id="balVal">0.55</b></label>
+    <input type="range" id="bal" min="0.3" max="0.85" step="0.01" value="0.55">
+    <button id="btnLearn" class="wide">🎓 Apprendre Basse / Tonique</button>
+    <div id="learnMsg" class="hint"></div>
+    <div id="lastKind" class="hint">Dernière frappe : —</div>
+
+    <h2>Latence</h2>
+    <label class="row">Décalage <b><span id="latVal">0</span> ms</b></label>
+    <input type="range" id="lat" min="-80" max="80" step="1" value="0">
+    <button id="btnCalib" class="wide">🎯 Calibrer (8 frappes sur le clic)</button>
+    <div id="calibMsg" class="hint"></div>
+  </aside>
+</main>
+
+<dialog id="dlgLevel">
+  <h3>🔥 8 mesures à ≥ 88 % !</h3>
+  <p>Passer au palier <b id="nextBpm"></b> BPM ?</p>
+  <div class="dlg-actions"><button id="lvlNo" class="big">Rester</button><button id="lvlYes" class="big primary">+5 BPM</button></div>
+</dialog>
+
+<dialog id="dlgDash">
+  <h3>📊 Tableau de bord</h3>
+  <table><thead><tr><th>Exercice</th><th>Meilleur score</th><th>BPM max (≥88 %)</th><th>Séances</th></tr></thead><tbody id="dashBody"></tbody></table>
+  <div class="dlg-actions"><button id="dashReset" class="ghost">Réinitialiser</button><button id="dashClose" class="big primary">Fermer</button></div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

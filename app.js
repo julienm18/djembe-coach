@@ -1,0 +1,490 @@
+'use strict';
+/* Djembé Coach → Batterie — Web Audio, sans dépendance. */
+
+// ---------- Exercices ----------
+// t = position dans la mesure, en temps (4/4 : noires ; 6/8 : croches). type : bass | tone | any
+const EXERCISES = [
+  { id: 'n1', name: 'Niv. 1 — Pulsation régulière', desc: 'Noires, alternance D/G', sig: '4/4', sub: 1,
+    notes: [0,1,2,3].map((t,i) => ({ t, type: 'any', hand: i % 2 ? 'G' : 'D' })) },
+  { id: 'n2', name: 'Niv. 2 — Groove Poum-Tchak', desc: 'Basse 1 & 3 = grosse caisse, Claquée 2 & 4 = caisse claire', sig: '4/4', sub: 1,
+    notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}] },
+  { id: 'n3', name: 'Niv. 3 — Croches régulières', desc: 'Préparation main droite charleston', sig: '4/4', sub: 2,
+    notes: [0,.5,1,1.5,2,2.5,3,3.5].map((t,i) => ({ t, type: 'any', hand: i % 2 ? 'G' : 'D' })) },
+  { id: 'n4', name: 'Niv. 4 — Transition / Break', desc: '3 temps de groove + 4 coups rapides sur le 4', sig: '4/4', sub: 4,
+    notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},
+            ...[3,3.25,3.5,3.75].map((t,i) => ({ t, type: 'tone', hand: i % 2 ? 'G' : 'D' }))] },
+  { id: 'n5', name: 'Niv. 5 — Ternaire 6/8', desc: 'Accent (Basse) sur 1 et 4', sig: '6/8', sub: 1,
+    notes: [0,1,2,3,4,5].map((t,i) => ({ t, type: (t === 0 || t === 3) ? 'bass' : 'tone', hand: i % 2 ? 'G' : 'D' })) },
+  { id: 'free', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
+];
+
+const $ = id => document.getElementById(id);
+const S = {               // état global
+  ex: EXERCISES[0], bpm: 60, sig: '4/4', sub: 1, accent: true, vol: .7,
+  th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
+  running: false, ctx: null, master: null, micNode: null, micOn: false,
+  nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
+  errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [],
+  calib: null, levelOffered: false,
+};
+
+// ---------- Persistance ----------
+const LS = 'djembeCoach.v1';
+const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
+let store = loadStore();
+const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
+if (store.settings) Object.assign(S, store.settings);
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent }; saveStore(); };
+
+// ---------- Audio ----------
+function ensureCtx() {
+  if (S.ctx) { if (S.ctx.state === 'suspended') S.ctx.resume(); return S.ctx; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  S.ctx = ctx;
+  S.master = ctx.createGain(); S.master.gain.value = S.vol; S.master.connect(ctx.destination);
+  return ctx;
+}
+function click(time, level) {            // level : 2 = accent mesure, 1 = temps, 0 = subdivision
+  const ctx = S.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = level === 2 ? 1760 : level === 1 ? 1100 : 800;
+  const peak = level === 2 ? 1 : level === 1 ? .6 : .3;
+  g.gain.setValueAtTime(0, time);
+  g.gain.linearRampToValueAtTime(peak, time + .001);
+  g.gain.exponentialRampToValueAtTime(.0001, time + .045);
+  o.connect(g).connect(S.master); o.start(time); o.stop(time + .06);
+}
+
+const beatsPerMeasure = () => S.sig === '6/8' ? 6 : 4;
+const beatDur = () => 60 / S.bpm;        // 6/8 : le BPM compte les croches
+
+function currentPattern() {
+  if (S.ex.id !== 'free') return S.ex.notes;
+  const n = beatsPerMeasure() * S.sub, out = [];
+  for (let i = 0; i < n; i++) out.push({ t: i / S.sub, type: 'any', hand: i % 2 ? 'G' : 'D' });
+  return out;
+}
+
+// Planificateur à anticipation (pattern « A Tale of Two Clocks »)
+const LOOKAHEAD = .12;
+function scheduler() {
+  const ctx = S.ctx;
+  while (S.nextMeasureTime < ctx.currentTime + LOOKAHEAD) scheduleMeasure(S.nextMeasureTime);
+}
+function scheduleMeasure(t0) {
+  const bd = beatDur(), bpm = beatsPerMeasure(), idx = S.measureIdx++;
+  const countIn = idx === 0;
+  // clics
+  for (let b = 0; b < bpm; b++) for (let s = 0; s < S.sub; s++) {
+    const t = t0 + (b + s / S.sub) * bd;
+    const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
+    const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
+    click(t, lvl === 1.5 ? 1 : lvl);
+    if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx });
+  }
+  const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, notes: [] };
+  if (!countIn) for (const p of currentPattern()) {
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null };
+    m.notes.push(n); S.notes.push(n);
+  }
+  S.measures.push(m);
+  S.nextMeasureTime = m.end;
+}
+
+// ---------- Micro / détection d'attaques (AudioWorklet) ----------
+const WORKLET = `
+class Onset extends AudioWorkletProcessor {
+  constructor(){ super();
+    this.th=.1; this.cool=.1; this.last=-9; this.l1=0; this.l2=0; this.pend=null; this.pk=0; this.blk=0;
+    this.a=1-Math.exp(-2*Math.PI*200/sampleRate);
+    this.port.onmessage=e=>{ if(e.data.th!=null)this.th=e.data.th; if(e.data.cool!=null)this.cool=e.data.cool; };
+  }
+  process(inputs){
+    const ch=inputs[0]&&inputs[0][0]; if(!ch) return true;
+    for(let i=0;i<ch.length;i++){
+      const x=ch[i]; this.l1+=this.a*(x-this.l1); this.l2+=this.a*(this.l1-this.l2);
+      const hp=x-this.l2, ax=Math.abs(x); if(ax>this.pk) this.pk=ax;
+      if(this.pend){ const p=this.pend; p.lo+=this.l2*this.l2; p.hi+=hp*hp; if(ax>p.pk)p.pk=ax;
+        if(++p.n>=sampleRate*.03){ this.port.postMessage({hit:p.t,lo:p.lo,hi:p.hi,pk:p.pk}); this.pend=null; } }
+      else { const t=currentTime+i/sampleRate;
+        if(ax>this.th && t-this.last>this.cool){ this.last=t; this.pend={t,lo:0,hi:0,n:0,pk:ax}; } }
+    }
+    if(++this.blk>=6){ this.port.postMessage({lvl:this.pk}); this.pk=0; this.blk=0; }
+    return true;
+  }
+}
+registerProcessor('onset', Onset);`;
+
+async function toggleMic() {
+  if (S.micOn) {
+    S.micStream.getTracks().forEach(t => t.stop()); S.micNode.disconnect(); S.micOn = false;
+    $('btnMic').classList.remove('on'); $('btnMic').textContent = '🎤 Activer le micro'; return;
+  }
+  const ctx = ensureCtx();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (!S.workletLoaded) {
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url); S.workletLoaded = true;
+    }
+    const src = ctx.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(ctx, 'onset');
+    node.port.onmessage = e => {
+      const d = e.data;
+      if (d.lvl != null) { $('meterBar').style.width = Math.min(100, d.lvl / .6 * 100) + '%'; S.wiz?.onLevel?.(d.lvl); return; }
+      const ratio = d.lo / (d.lo + d.hi + 1e-12);
+      if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); return; }
+      const kind = ratio >= S.bal ? 'bass' : 'tone';
+      $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? 'BASSE' : 'TONIQUE/CLAQUÉE'} (graves ${(ratio*100|0)} %)`;
+      onHit(d.hit, S.ignorePitch ? null : kind, true);
+    };
+    src.connect(node);          // pas connecté à la sortie : pas de retour son
+    S.micStream = stream; S.micNode = node; S.micOn = true;
+    sendDetector();
+    $('btnMic').classList.add('on'); $('btnMic').textContent = '🎤 Micro actif';
+  } catch (err) {
+    alert('Micro indisponible : ' + err.message + '\nOuvre l’appli via http://localhost (voir README) et autorise le micro.');
+  }
+}
+function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, cool: S.cool / 1000 }); }
+
+// ---------- Jugement des frappes ----------
+const WIN = .15;                         // fenêtre max de rattachement (s)
+function onHit(rawTime, kind, fromMic) {
+  if (!S.ctx) return;
+  const t = rawTime - S.latency / 1000 - (fromMic ? 0 : 0);
+  S.flashes.push({ kind: kind || 'any', at: performance.now() });
+  if (S.calib) return calibHit(t);
+  if (!S.running) return;
+  let best = null, bd = 1e9;
+  for (const n of S.notes) {
+    if (n.grid || n.result) continue;
+    const d = Math.abs(t - n.time);
+    if (d < bd) { bd = d; best = n; }
+  }
+  const win = Math.min(WIN, beatDur() / currentSubMin() * .5);
+  if (!best || bd > win) { popup('—', '#8b95a3', 'frappe hors temps'); return; }
+  const err = (t - best.time) * 1000, a = Math.abs(err);
+  let label, color, score;
+  if (a <= 30) { label = 'PARFAIT'; color = '#3ddc84'; score = 100; }
+  else if (a <= 55) { label = 'BIEN'; color = '#ffd43b'; score = 75; }
+  else if (err < 0) { label = 'TROP TÔT'; color = a > 90 ? '#ff5c5c' : '#ff922b'; score = 30; }
+  else { label = 'TROP TARD'; color = a > 90 ? '#ff5c5c' : '#ff922b'; score = 30; }
+  let wrong = false;
+  if (kind && best.type !== 'any' && kind !== best.type) { wrong = true; score = Math.round(score * .5); }
+  best.result = { label, color, err, score, wrong };
+  S.errors.push(err); if (S.errors.length > 8) S.errors.shift();
+  popup(label, color, `${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`);
+  updateTrend();
+}
+function currentSubMin() {               // plus petit écart entre notes, en temps
+  const p = currentPattern(); let m = 1;
+  for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
+  return 1 / m;
+}
+function popup(label, color, detail) { S.popups.push({ label, color, detail, at: performance.now() }); if (S.popups.length > 4) S.popups.shift(); }
+function updateTrend() {
+  const e = S.errors; if (e.length < 4) { $('hudTrend').textContent = '—'; return; }
+  const avg = e.reduce((a, b) => a + b, 0) / e.length, el = $('hudTrend');
+  if (avg < -12) { el.textContent = `⏩ Tu presses (${avg.toFixed(0)} ms)`; el.style.color = '#ff922b'; }
+  else if (avg > 12) { el.textContent = `⏪ Tu traînes (+${avg.toFixed(0)} ms)`; el.style.color = '#ff922b'; }
+  else { el.textContent = `✔ Stable (${avg >= 0 ? '+' : ''}${avg.toFixed(0)})`; el.style.color = '#3ddc84'; }
+}
+
+// Bilan de mesure : appelé dans la boucle d'affichage
+function checkMeasures(now) {
+  for (const m of S.measures) {
+    if (m.done || m.countIn || now < m.end + WIN) continue;
+    m.done = true;
+    let sum = 0;
+    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; }
+    const acc = m.notes.length ? sum / m.notes.length : 0;
+    S.sessionScores.push(acc);
+    $('hudAcc').textContent = acc.toFixed(0) + ' %';
+    $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
+    if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
+    $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
+    if (S.streak >= 8 && S.ex.id !== 'free' && S.bpm < 90 && !$('dlgLevel').open) {
+      S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
+    }
+  }
+  $('hudMeasure').textContent = Math.max(0, S.measureIdx - 1);
+  // purge
+  const cut = now - 4;
+  S.notes = S.notes.filter(n => n.time > cut);
+  S.measures = S.measures.filter(m => m.end > cut || !m.done);
+}
+
+// ---------- Transport ----------
+function start() {
+  const ctx = ensureCtx();
+  S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
+  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [] });
+  S.nextMeasureTime = ctx.currentTime + .15;
+  S.running = true;
+  S.timer = setInterval(scheduler, 25); scheduler();
+  $('btnStart').textContent = '■ Arrêter';
+  $('hudStreak').textContent = '0/8'; $('hudAcc').textContent = '—'; $('hudTrend').textContent = '—';
+}
+function stop() {
+  S.running = false; clearInterval(S.timer);
+  if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => S.master.gain.value = S.vol, 150); }
+  $('btnStart').textContent = '▶ Démarrer';
+  recordSession();
+}
+function recordSession() {
+  if (S.sessionScores.length < 4 || S.ex.id === 'free') return;
+  const avg = S.sessionScores.reduce((a, b) => a + b, 0) / S.sessionScores.length;
+  const h = store.history = store.history || {};
+  const r = h[S.ex.id] = h[S.ex.id] || { best: 0, maxBpm: 0, sessions: 0 };
+  r.best = Math.max(r.best, Math.round(avg)); r.maxBpm = Math.max(r.maxBpm, S.maxBpmOk); r.sessions++;
+  saveStore();
+}
+
+// ---------- Calibration de latence (8 frappes, rejet des valeurs aberrantes) ----------
+const CAL_N = 8;
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
+function startCalibration() {
+  if (S.running) stop();
+  if (S.calib || S.wiz) return;
+  const ctx = ensureCtx();
+  if (!S.micOn) $('calibMsg').textContent = 'Astuce : active le micro pour calibrer le vrai djembé (sinon touches F/J).';
+  const bd = 1, t0 = ctx.currentTime + .3, clicks = [];
+  for (let i = 0; i < 4 + CAL_N; i++) { const t = t0 + i * bd; click(t, i < 4 ? 1 : 2); if (i >= 4) clicks.push(t); }
+  const saved = S.latency; S.latency = 0;
+  S.calib = { clicks, offs: new Map(), saved };
+  $('calibMsg').textContent = `4 clics d’écoute… puis TAPE sur les ${CAL_N} clics aigus suivants.`;
+  setTimeout(finishCalibration, ((4 + CAL_N) * bd + .8) * 1000);
+}
+function calibHit(t) {
+  const c = S.calib; let bi = -1, best = 1e9;
+  c.clicks.forEach((ct, i) => { if (Math.abs(t - ct) < Math.abs(best)) { best = t - ct; bi = i; } });
+  if (Math.abs(best) < .25 && !c.offs.has(bi)) {          // une seule frappe retenue par clic
+    c.offs.set(bi, best * 1000);
+    $('calibMsg').textContent = `Frappe ${c.offs.size}/${CAL_N} : ${best*1000 > 0 ? '+' : ''}${(best*1000).toFixed(0)} ms`;
+  }
+}
+function finishCalibration() {
+  const c = S.calib; S.calib = null;
+  const all = [...c.offs.values()];
+  if (all.length < 5) { S.latency = c.saved; $('calibMsg').textContent = `Calibration échouée (${all.length}/${CAL_N} frappes détectées). Ajuste le seuil et recommence.`; return; }
+  const med = median(all), kept = all.filter(v => Math.abs(v - med) <= 25);
+  const avg = kept.reduce((a, b) => a + b, 0) / kept.length;
+  const spread = Math.sqrt(kept.reduce((a, b) => a + (b - avg) ** 2, 0) / kept.length);
+  S.latency = Math.max(-80, Math.min(80, Math.round(avg)));
+  $('calibMsg').textContent = `✔ Décalage : ${avg.toFixed(0)} ms (${kept.length} frappes gardées, ${all.length - kept.length} écartées, régularité ±${spread.toFixed(0)} ms)` +
+    (spread > 15 ? ' — frappes irrégulières, recommence pour plus de précision.' : '');
+  syncUI(); saveSettings();
+}
+
+// ---------- Assistant : seuil automatique ----------
+function needMic(msgEl) {
+  if (S.micOn) return true;
+  $(msgEl).textContent = '⚠ Active d’abord le micro.'; return false;
+}
+function autoThreshold() {
+  if (S.running) stop();
+  if (S.wiz || S.calib || !needMic('autoThMsg')) return;
+  const msg = $('autoThMsg'), noise = [], peaks = [];
+  S.wiz = { onLevel: l => noise.push(l) };
+  msg.textContent = '🤫 Silence total pendant 3 s…';
+  setTimeout(() => {
+    S.wiz = { onLevel: l => peaks.push(l) };
+    msg.textContent = '🥁 Maintenant, 6 à 8 frappes NORMALES (toniques et basses), 5 s…';
+    setTimeout(() => {
+      S.wiz = null;
+      const nMax = Math.max(...noise, .002);
+      const top = peaks.sort((a, b) => b - a).slice(0, 6);
+      const hit = top.length ? median(top) : 0;
+      if (hit < nMax * 2) { msg.textContent = '✖ Frappes trop faibles par rapport au bruit. Rapproche le micro et recommence.'; return; }
+      // entre le bruit (×2.5) et 35 % d'une frappe typique
+      S.th = Math.max(.01, Math.min(.6, Math.max(nMax * 2.5, hit * .35)));
+      S.th = Math.round(S.th * 100) / 100;
+      msg.textContent = `✔ Bruit ${nMax.toFixed(3)} · frappe ${hit.toFixed(2)} → seuil ${S.th.toFixed(2)}`;
+      syncUI(); sendDetector(); saveSettings();
+    }, 5000);
+  }, 3000);
+}
+
+// ---------- Assistant : apprentissage Basse / Tonique ----------
+function learnPitch() {
+  if (S.running) stop();
+  if (S.wiz || S.calib || !needMic('learnMsg')) return;
+  const msg = $('learnMsg'), bass = [], tone = [], N = 4;
+  const step = () => {
+    if (bass.length < N) msg.textContent = `🟣 Joue des BASSES : ${bass.length}/${N}`;
+    else if (tone.length < N) msg.textContent = `🔵 Joue des TONIQUES/CLAQUÉES : ${tone.length}/${N}`;
+  };
+  const finish = () => {
+    S.wiz = null;
+    const mb = median(bass), mt = median(tone);
+    if (mb - mt < .08) {
+      msg.textContent = `✖ Sons trop proches (basse ${(mb*100|0)} % graves, tonique ${(mt*100|0)} %). Active « Ignorer la hauteur » ou change le micro de place.`;
+      return;
+    }
+    S.bal = Math.round((mb + mt) / 2 * 100) / 100;
+    S.bal = Math.max(.3, Math.min(.85, S.bal));
+    msg.textContent = `✔ Basse ${(mb*100|0)} % graves · Tonique ${(mt*100|0)} % → équilibre ${S.bal.toFixed(2)}`;
+    syncUI(); saveSettings();
+  };
+  S.wiz = { onHit: ratio => {
+    if (bass.length < N) bass.push(ratio); else tone.push(ratio);
+    S.flashes.push({ kind: tone.length ? 'tone' : 'bass', at: performance.now() });
+    if (tone.length >= N) finish(); else step();
+  } };
+  step();
+  setTimeout(() => { if (S.wiz && S.wiz.onHit) { S.wiz = null; msg.textContent = '✖ Temps écoulé (20 s). Vérifie le seuil et recommence.'; } }, 20000);
+}
+
+// ---------- Canvas ----------
+const cv = $('track'), g = cv.getContext('2d');
+function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener('resize', resize); resize();
+
+function draw() {
+  requestAnimationFrame(draw);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  g.clearRect(0, 0, W, H);
+  const now = S.ctx ? S.ctx.currentTime - (S.ctx.outputLatency || 0) : 0;
+  if (S.running) checkMeasures(S.ctx.currentTime);
+  const hitX = W * .18, pps = Math.max(160, W / 3.2) * (60 / S.bpm) ** 0 * 1; // pixels/s
+  const span = (W - hitX) / pps;
+  const yTone = H * .3, yBass = H * .72, yAny = H * .51;
+  const x = t => hitX + (t - now) * pps;
+
+  // pistes
+  g.fillStyle = '#121a26'; g.fillRect(0, yTone - 34, W, 68);
+  g.fillStyle = '#1e1426'; g.fillRect(0, yBass - 34, W, 68);
+  g.font = '600 12px -apple-system,sans-serif'; g.textBaseline = 'middle';
+  g.fillStyle = '#4dabf7'; g.fillText('TONIQUE / CLAQUÉE → caisse claire', 10, yTone - 46);
+  g.fillStyle = '#da77f2'; g.fillText('BASSE → grosse caisse', 10, yBass + 46);
+
+  // flash de frappe
+  const pnow = performance.now();
+  S.flashes = S.flashes.filter(f => pnow - f.at < 200);
+  for (const f of S.flashes) {
+    const a = 1 - (pnow - f.at) / 200;
+    g.fillStyle = `rgba(255,255,255,${.25 * a})`;
+    const y = f.kind === 'bass' ? yBass : f.kind === 'tone' ? yTone : yAny;
+    g.beginPath(); g.arc(hitX, y, 40 + 20 * (1 - a), 0, 7); g.fill();
+  }
+
+  // grille
+  for (const n of S.notes) if (n.grid) {
+    const X = x(n.time); if (X < -20 || X > W + 20) continue;
+    g.strokeStyle = n.strong ? '#ffb34766' : '#ffffff18'; g.lineWidth = n.strong ? 2 : 1;
+    g.beginPath(); g.moveTo(X, 10); g.lineTo(X, H - 10); g.stroke();
+  }
+  // ligne de frappe
+  g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.beginPath(); g.moveTo(hitX, 0); g.lineTo(hitX, H); g.stroke();
+
+  // cibles
+  for (const n of S.notes) if (!n.grid) {
+    const X = x(n.time); if (X < -40 || X > W + 40) continue;
+    const y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
+    const r = n.type === 'bass' ? 24 : 19;
+    const base = n.type === 'bass' ? '#da77f2' : n.type === 'tone' ? '#4dabf7' : '#e7ebf0';
+    const col = n.result ? n.result.color : base;
+    g.globalAlpha = n.result ? .55 : 1;
+    if (n.type === 'any') { g.strokeStyle = '#ffffff22'; g.lineWidth = 1; g.beginPath(); g.moveTo(X, yTone); g.lineTo(X, yBass); g.stroke(); }
+    g.fillStyle = col; g.beginPath(); g.arc(X, y, r, 0, 7); g.fill();
+    g.fillStyle = '#0a0d11'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'center';
+    g.fillText(n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
+  }
+
+  // décompte
+  const m0 = S.measures.find(m => m.countIn && now < m.end);
+  if (S.running && m0) {
+    const beat = Math.floor((now - m0.start) / beatDur()) + 1;
+    if (beat >= 1) { g.fillStyle = '#ffb347'; g.font = '800 64px -apple-system,sans-serif'; g.textAlign = 'center'; g.fillText(beat, W / 2, H / 2); g.textAlign = 'left'; }
+  }
+  // popups
+  S.popups = S.popups.filter(p => pnow - p.at < 900);
+  S.popups.forEach((p, i) => {
+    const age = (pnow - p.at) / 900; g.globalAlpha = 1 - age; g.textAlign = 'center';
+    g.fillStyle = p.color; g.font = '800 30px -apple-system,sans-serif';
+    const px = Math.min(W - 110, hitX + 120), py = H / 2 - 10 - age * 30 - (S.popups.length - 1 - i) * 4;
+    g.fillText(p.label, px, py);
+    g.font = '600 15px -apple-system,sans-serif'; g.fillText(p.detail, px, py + 26);
+    g.globalAlpha = 1; g.textAlign = 'left';
+  });
+  if (!S.running && !S.calib) {
+    g.fillStyle = '#8b95a3'; g.font = '500 16px -apple-system,sans-serif'; g.textAlign = 'center';
+    g.fillText('Appuie sur ▶ Démarrer — 1 mesure de décompte, puis frappe sur les cibles', W / 2, H / 2 + 4); g.textAlign = 'left';
+  }
+}
+
+// ---------- UI ----------
+function renderExList() {
+  $('exList').innerHTML = '';
+  EXERCISES.forEach(ex => {
+    const b = document.createElement('button');
+    b.innerHTML = `${ex.name}<small>${ex.desc}</small>`;
+    if (ex === S.ex) b.classList.add('sel');
+    b.onclick = () => { const was = S.running; if (was) stop(); S.ex = ex; if (ex.sig) { S.sig = ex.sig; S.sub = ex.sub; } syncUI(); renderExList(); if (was) start(); };
+    $('exList').appendChild(b);
+  });
+}
+function syncUI() {
+  $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
+  $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
+  $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
+  $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
+  $('cool').value = S.cool; $('coolVal').textContent = S.cool;
+  $('lat').value = S.latency; $('latVal').textContent = (S.latency > 0 ? '+' : '') + S.latency;
+  $('ignorePitch').checked = S.ignorePitch; $('bal').value = S.bal; $('balVal').textContent = (+S.bal).toFixed(2);
+  $('vol').value = S.vol; $('hudEx').textContent = S.ex.name.split('—')[0].trim();
+  const locked = S.ex.id !== 'free'; $('sig').disabled = locked;
+}
+function setBpm(v) { S.bpm = Math.max(50, Math.min(120, v)); syncUI(); } // pris en compte à la mesure suivante
+
+$('btnStart').onclick = () => S.running ? stop() : start();
+$('btnMic').onclick = toggleMic;
+$('bpm').oninput = e => setBpm(+e.target.value);
+$('bpmMinus').onclick = () => setBpm(S.bpm - 5);
+$('bpmPlus').onclick = () => setBpm(S.bpm + 5);
+$('sig').onchange = e => { S.sig = e.target.value; };
+$('subdiv').onchange = e => { S.sub = +e.target.value; };
+$('accent').onchange = e => { S.accent = e.target.checked; saveSettings(); };
+$('vol').oninput = e => { S.vol = +e.target.value; if (S.master) S.master.gain.value = S.vol; saveSettings(); };
+$('th').oninput = e => { S.th = +e.target.value; syncUI(); sendDetector(); saveSettings(); };
+$('cool').oninput = e => { S.cool = +e.target.value; syncUI(); sendDetector(); saveSettings(); };
+$('lat').oninput = e => { S.latency = +e.target.value; syncUI(); saveSettings(); };
+$('ignorePitch').onchange = e => { S.ignorePitch = e.target.checked; saveSettings(); };
+$('bal').oninput = e => { S.bal = +e.target.value; syncUI(); saveSettings(); };
+$('btnCalib').onclick = startCalibration;
+$('btnAutoTh').onclick = autoThreshold;
+$('btnLearn').onclick = learnPitch;
+$('lvlYes').onclick = () => { setBpm(Math.min(90, S.bpm + 5)); $('dlgLevel').close(); };
+$('lvlNo').onclick = () => $('dlgLevel').close();
+$('btnFull').onclick = () => {
+  const el = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+};
+document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
+
+// Tableau de bord
+$('btnDash').onclick = () => {
+  const h = store.history || {};
+  $('dashBody').innerHTML = EXERCISES.filter(e => e.id !== 'free').map(e => {
+    const r = h[e.id];
+    return `<tr><td>${e.name}</td><td>${r ? r.best + ' %' : '—'}</td><td>${r && r.maxBpm ? r.maxBpm : '—'}</td><td>${r ? r.sessions : 0}</td></tr>`;
+  }).join('');
+  $('dlgDash').showModal();
+};
+$('dashClose').onclick = () => $('dlgDash').close();
+$('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; saveStore(); $('btnDash').onclick(); } };
+
+// Pads tactiles & clavier (entraînement sans micro, ou test)
+const tap = kind => { ensureCtx(); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
+const padDown = kind => e => { e.preventDefault(); tap(kind); };
+$('padTone').addEventListener('pointerdown', padDown('tone'));
+$('padBass').addEventListener('pointerdown', padDown('bass'));
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'f') tap('bass'); else if (k === 'j') tap('tone');
+  else if (k === ' ') { e.preventDefault(); S.running ? stop() : start(); }
+});
+
+renderExList(); syncUI(); requestAnimationFrame(draw);
