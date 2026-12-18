@@ -63,7 +63,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -73,7 +73,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -310,13 +310,14 @@ function onHit(rawTime, kind, fromMic) {
   if (!best || bd > win) { popup('—', '#8b95a3', 'frappe hors temps'); return 'hors temps'; }
   const err = (t - best.time) * 1000, a = Math.abs(err);
   let label, color, score;
-  if (a <= 30) { label = 'PARFAIT'; color = '#3ddc84'; score = 100; }
-  else if (a <= 55) { label = 'BIEN'; color = '#ffd43b'; score = 75; }
+  if (a <= 30) { label = 'PARFAIT'; color = '#3dff9a'; score = 100; }
+  else if (a <= 55) { label = 'BIEN'; color = '#ffe14d'; score = 75; }
   else if (err < 0) { label = 'TROP TÔT'; color = a > 90 ? '#ff5c5c' : '#ff922b'; score = 30; }
   else { label = 'TROP TARD'; color = a > 90 ? '#ff5c5c' : '#ff922b'; score = 30; }
   let wrong = false;
   if (kind && best.type !== 'any' && kind !== best.type) { wrong = true; score = Math.round(score * .5); }
-  best.result = { label, color, err, score, wrong };
+  best.result = { label, color, err, score, wrong, at: performance.now() };
+  gameHit(best, score, color);
   S.errors.push(err); if (S.errors.length > 8) S.errors.shift();
   popup(label, color, `${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`);
   return `${label} ${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`;
@@ -327,7 +328,7 @@ function currentSubMin() {               // plus petit écart entre notes, en te
   for (const p of S.ex.bars || [currentPattern()]) for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
   return 1 / m;
 }
-function popup(label, color, detail) { S.popups.push({ label, color, detail, at: performance.now() }); if (S.popups.length > 4) S.popups.shift(); }
+function popup(label, color, detail) { FX.judge = { label, color, detail, at: performance.now() }; }
 function updateTrend() {
   const e = S.errors; if (e.length < 4) { $('hudTrend').textContent = '—'; return; }
   const avg = e.reduce((a, b) => a + b, 0) / e.length, el = $('hudTrend');
@@ -342,7 +343,7 @@ function checkMeasures(now) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
     m.done = true;
     let sum = 0;
-    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, muted: m.muted, ...n.result }); }
+    for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
@@ -366,7 +367,8 @@ function checkMeasures(now) {
 function start() {
   const ctx = ensureCtx();
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
-  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [] });
+  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
+  updateGameHud();
   S.nextMeasureTime = ctx.currentTime + .15;
   S.loopTarget = 0;
   if (S.loop.on && !S.ex.accel) {                             // mode boucle : on démarre plus lent que l'objectif
@@ -385,7 +387,10 @@ function stop() {
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); S.accBus.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => { S.master.gain.value = S.vol; S.accBus.gain.value = S.accVol; }, 150); }
   $('btnStart').textContent = '▶ Démarrer';
   recordSession();
+  if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
+  saveStore();
   showSummary();
+  renderExList();
 }
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function recordSession() {
@@ -577,6 +582,7 @@ function showSummary() {
       <div><b>${S.sessionScores.length}</b><span>mesures · ${mins} min</span></div>
     </div>
     <p class="sum-sub">${S.ex.name} · ${(b => b.length > 3 ? b[0] + ' → ' + b[b.length - 1] : b.join(' → '))([...new Set(L.map(n => n.bpm))])} BPM</p>
+    <div class="sumxp">⚡ <b>+${S.sessionXP} XP</b> · Score <b>${S.score}</b> · Combo max <b>${S.maxCombo}</b></div>
     <h4>Conseils</h4><ul class="tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
     <h4>Répartition</h4>${dist}
     <h4>Écarts au clic</h4>${histo}
@@ -669,98 +675,152 @@ const cv = $('track'), g = cv.getContext('2d');
 function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); }
 addEventListener('resize', resize); resize();
 
+// ---------- Effets de jeu (particules, jugement, combo, secousse) ----------
+const FX = { parts: [], judge: null, shake: 0, miss: 0, lanes: { tone: 0, bass: 0, any: 0 }, hitX: 0, burst: null };
+function spawn(kind, color, n) {
+  if (!S.fx) return;
+  const y = FX.lanes[kind] || FX.lanes.any;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 380;
+    FX.parts.push({ x: FX.hitX, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 1, color, r: 2 + Math.random() * 3.5 });
+  }
+  if (FX.parts.length > 400) FX.parts.splice(0, FX.parts.length - 400);
+}
+let lastFrame = performance.now();
+
 function draw() {
   requestAnimationFrame(draw);
-  const W = cv.clientWidth, H = cv.clientHeight;
+  const W = cv.clientWidth, H = cv.clientHeight, pnow = performance.now(), dt = Math.min(.05, (pnow - lastFrame) / 1000);
+  lastFrame = pnow;
   g.clearRect(0, 0, W, H);
   const now = S.ctx ? S.ctx.currentTime - (S.ctx.outputLatency || 0) : 0;
   if (S.running) checkMeasures(S.ctx.currentTime);
-  const hitX = S.view === 'staff' ? Math.max(W * .18, 210) : W * .18, pps = Math.max(160, W / 3.2) * (60 / S.bpm) ** 0 * 1; // pixels/s
-  const span = (W - hitX) / pps;
-  const x = t => hitX + (t - now) * pps;
   const staff = S.view === 'staff';
-  const sp = Math.min(22, H / 13), y0 = H * .5 - 2 * sp;          // portée : ligne du haut en y0
+  const hitX = staff ? Math.max(W * .18, 210) : Math.max(70, W * .16), pps = Math.max(160, W / 3.2);
+  const x = t => hitX + (t - now) * pps;
+  const sp = Math.min(22, H / 13), y0 = H * .5 - 2 * sp;
   let yTone = H * .3, yBass = H * .72, yAny = H * .51;
   if (staff) { yAny = y0 - sp * .5; yTone = y0 + sp * 1.5; yBass = y0 + sp * 3.5; }
+  FX.lanes = { tone: yTone, bass: yBass, any: yAny }; FX.hitX = hitX;
+
+  let pulse = 0;   // lueur à chaque temps
+  if (S.running) for (const n of S.notes) if (n.grid && !n.muted && n.time <= now) pulse = Math.max(pulse, 1 - (now - n.time) / .18);
+  pulse = Math.max(0, pulse);
+
+  g.save();
+  if (FX.shake > .2) { g.translate((Math.random() - .5) * FX.shake, (Math.random() - .5) * FX.shake); FX.shake *= .85; }
 
   if (staff) drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny });
   else {
-  // pistes
-  g.fillStyle = '#121a26'; g.fillRect(0, yTone - 34, W, 68);
-  g.fillStyle = '#1e1426'; g.fillRect(0, yBass - 34, W, 68);
-  g.font = '600 12px -apple-system,sans-serif'; g.textBaseline = 'middle';
-  g.fillStyle = '#4dabf7'; g.fillText('TONIQUE / CLAQUÉE → caisse claire', 10, yTone - 46);
-  g.fillStyle = '#da77f2'; g.fillText('BASSE → grosse caisse', 10, yBass + 46);
-
-  // flash de frappe
-  const pnow = performance.now();
-  S.flashes = S.flashes.filter(f => pnow - f.at < 200);
-  for (const f of S.flashes) {
-    const a = 1 - (pnow - f.at) / 200;
-    g.fillStyle = `rgba(255,255,255,${.25 * a})`;
-    const y = f.kind === 'bass' ? yBass : f.kind === 'tone' ? yTone : yAny;
-    g.beginPath(); g.arc(hitX, y, 40 + 20 * (1 - a), 0, 7); g.fill();
+    for (const [y, c] of [[yTone, '77,179,255'], [yBass, '224,92,255']]) {
+      const gr = g.createLinearGradient(0, y - 36, 0, y + 36);
+      gr.addColorStop(0, `rgba(${c},0)`); gr.addColorStop(.5, `rgba(${c},${.1 + pulse * .08})`); gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr; g.fillRect(0, y - 36, W, 72);
+      g.strokeStyle = `rgba(${c},.25)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    }
+    g.font = '700 11px Oxanium,sans-serif'; g.textBaseline = 'middle';
+    g.fillStyle = '#4db3ff'; g.fillText('TONIQUE → CAISSE CLAIRE', 10, yTone - 46);
+    g.fillStyle = '#e05cff'; g.fillText('BASSE → GROSSE CAISSE', 10, yBass + 46);
+    for (const n of S.notes) if (n.grid && !n.muted) {
+      const X = x(n.time); if (X < -20 || X > W + 20) continue;
+      g.strokeStyle = n.strong ? '#f2b84b55' : '#ffffff12'; g.lineWidth = n.strong ? 2 : 1;
+      g.beginPath(); g.moveTo(X, 8); g.lineTo(X, H - 8); g.stroke();
+    }
+    for (const [y, c] of [[yTone, '#4db3ff'], [yBass, '#e05cff']]) {   // récepteurs
+      g.strokeStyle = c; g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 10 + pulse * 20;
+      g.beginPath(); g.arc(hitX, y, 26 + pulse * 4, 0, 7); g.stroke(); g.shadowBlur = 0;
+    }
+    S.flashes = S.flashes.filter(f => pnow - f.at < 220);
+    for (const f of S.flashes) {
+      const a = 1 - (pnow - f.at) / 220, y = f.kind === 'bass' ? yBass : f.kind === 'tone' ? yTone : yAny;
+      g.fillStyle = `rgba(255,255,255,${.35 * a})`; g.beginPath(); g.arc(hitX, y, 30 + 30 * (1 - a), 0, 7); g.fill();
+    }
+    for (const n of S.notes) if (!n.grid) {
+      const X = x(n.time); if (X < -40 || X > W + 40) continue;
+      if (n.muted && !n.result) continue;
+      const y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
+      const r = n.type === 'bass' ? 22 : 18;
+      const base = n.type === 'bass' ? '#e05cff' : n.type === 'tone' ? '#4db3ff' : '#eef0ff';
+      if (n.result) {                       // note jouée : éclate et s'efface ; ratée : reste en rouge pâle
+        const age = Math.min(1, (pnow - (n.result.at || 0)) / 350);
+        if (age >= 1 && !n.result.miss) continue;
+        g.globalAlpha = n.result.miss ? .35 : 1 - age;
+        g.fillStyle = n.result.color; g.beginPath(); g.arc(X, y, r * (1 + (n.result.miss ? 0 : age * .8)), 0, 7); g.fill(); g.globalAlpha = 1; continue;
+      }
+      const near = Math.max(0, 1 - Math.abs(X - hitX) / 120);
+      if (n.type === 'any') { g.strokeStyle = '#ffffff1a'; g.lineWidth = 1; g.beginPath(); g.moveTo(X, yTone); g.lineTo(X, yBass); g.stroke(); }
+      const gr = g.createRadialGradient(X - r * .3, y - r * .3, 2, X, y, r + 3);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(.35, base); gr.addColorStop(1, base + '88');
+      g.shadowColor = base; g.shadowBlur = 8 + near * 22;
+      g.fillStyle = gr; g.beginPath(); g.arc(X, y, r + near * 3, 0, 7); g.fill(); g.shadowBlur = 0;
+      g.fillStyle = '#05060d'; g.font = `800 ${n.hand.length > 1 ? 11 : 14}px Oxanium,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1); g.textAlign = 'left';
+    }
   }
+  const lg = g.createLinearGradient(hitX - 6, 0, hitX + 6, 0);   // ligne de frappe
+  lg.addColorStop(0, 'rgba(242,184,75,0)'); lg.addColorStop(.5, `rgba(255,223,142,${.7 + pulse * .3})`); lg.addColorStop(1, 'rgba(242,184,75,0)');
+  g.fillStyle = lg; g.fillRect(hitX - 6, 0, 12, H);
 
-  // grille
-  for (const n of S.notes) if (n.grid && !n.muted) {
-    const X = x(n.time); if (X < -20 || X > W + 20) continue;
-    g.strokeStyle = n.strong ? '#ffb34766' : '#ffffff18'; g.lineWidth = n.strong ? 2 : 1;
-    g.beginPath(); g.moveTo(X, 10); g.lineTo(X, H - 10); g.stroke();
-  }
-  // ligne de frappe
-  g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.beginPath(); g.moveTo(hitX, 0); g.lineTo(hitX, H); g.stroke();
-
-  // cibles
-  for (const n of S.notes) if (!n.grid) {
-    const X = x(n.time); if (X < -40 || X > W + 40) continue;
-    if (n.muted && !n.result) continue;          // mesure muette : cibles cachées jusqu'à la frappe
-    const y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
-    const r = n.type === 'bass' ? 24 : 19;
-    const base = n.type === 'bass' ? '#da77f2' : n.type === 'tone' ? '#4dabf7' : '#e7ebf0';
-    const col = n.result ? n.result.color : base;
-    g.globalAlpha = n.result ? .55 : 1;
-    if (n.type === 'any') { g.strokeStyle = '#ffffff22'; g.lineWidth = 1; g.beginPath(); g.moveTo(X, yTone); g.lineTo(X, yBass); g.stroke(); }
-    g.fillStyle = col; g.beginPath(); g.arc(X, y, r, 0, 7); g.fill();
-    g.fillStyle = '#0a0d11'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'center';
-    if (n.hand.length > 1) g.font = '700 11px -apple-system,sans-serif';
-    g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
-  }
-  } // fin vue piste
-  if (staff) { g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.beginPath(); g.moveTo(hitX, 0); g.lineTo(hitX, H); g.stroke(); }
-
-  // mesures muettes : bandeau sur la zone silencieuse
   for (const m of S.measures) if (m.muted) {
     const a = Math.max(0, x(m.start)), b = Math.min(W, x(m.end));
     if (b <= 0 || a >= W) continue;
-    g.fillStyle = 'rgba(255,179,71,.07)'; g.fillRect(a, 0, b - a, H);
-    g.fillStyle = '#ffb347'; g.font = '700 15px -apple-system,sans-serif'; g.textAlign = 'center';
-    g.fillText('🔇 SILENCE — garde le tempo', (a + b) / 2, 22); g.textAlign = 'left';
+    g.fillStyle = 'rgba(242,184,75,.07)'; g.fillRect(a, 0, b - a, H);
+    g.fillStyle = '#f2b84b'; g.font = '700 14px Oxanium,sans-serif'; g.textAlign = 'center';
+    g.fillText('🔇 SILENCE — GARDE LE TEMPO', (a + b) / 2, 20); g.textAlign = 'left';
   }
-  // mode boucle : tempo actuel → objectif
+  FX.parts = FX.parts.filter(p => (p.life -= dt * 1.5) > 0);
+  for (const p of FX.parts) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.vx *= .98;
+    g.globalAlpha = p.life; g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.r * p.life + .5, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+  g.restore();
+
+  if (FX.miss > .02) {   // vignette rouge sur note ratée
+    const v = g.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, W * .7);
+    v.addColorStop(0, 'rgba(255,77,109,0)'); v.addColorStop(1, `rgba(255,77,109,${FX.miss * .45})`);
+    g.fillStyle = v; g.fillRect(0, 0, W, H); FX.miss *= .9;
+  }
+  g.textBaseline = 'middle';
+  if (S.running && S.combo >= 5) {
+    const hot = S.combo >= 25;
+    g.textAlign = 'right'; g.font = `800 ${W < 500 ? 20 : 26}px Oxanium,sans-serif`;
+    g.shadowColor = hot ? '#ff6bd5' : '#35e0d0'; g.shadowBlur = 14 + pulse * 10;
+    g.fillStyle = hot ? '#ff9be6' : '#7ff5ea'; g.fillText(`${S.combo} COMBO`, W - 12, 24);
+    g.font = '700 12px Oxanium,sans-serif'; g.fillStyle = '#ffdf8e'; g.fillText(`MULTIPLICATEUR ×${comboMult()}`, W - 12, 46);
+    g.shadowBlur = 0; g.textAlign = 'left';
+  }
+  if (FX.burst && pnow - FX.burst.at < 1100) {
+    const a = (pnow - FX.burst.at) / 1100, s = 1 + .5 * Math.max(0, 1 - a * 6);
+    g.save(); g.globalAlpha = 1 - a; g.translate(W / 2, H * .5); g.scale(s, s); g.textAlign = 'center';
+    g.font = `800 ${W < 500 ? 28 : 40}px Oxanium,sans-serif`; g.shadowColor = '#ff6bd5'; g.shadowBlur = 30; g.fillStyle = '#ffdf8e';
+    g.fillText(FX.burst.text, 0, 0); g.restore(); g.textAlign = 'left';
+  }
+  if (FX.judge && pnow - FX.judge.at < 700) {
+    const a = (pnow - FX.judge.at) / 700, s = 1 + .7 * Math.max(0, 1 - a * 7);
+    const px = Math.min(W - 90, Math.max(90, hitX + Math.min(150, W * .3)));
+    g.save(); g.globalAlpha = a < .6 ? 1 : 1 - (a - .6) / .4; g.translate(px, H * .5 - 14 - a * 16); g.scale(s, s); g.textAlign = 'center';
+    g.font = `800 ${W < 500 ? 26 : 34}px Oxanium,sans-serif`; g.shadowColor = FX.judge.color; g.shadowBlur = 24; g.fillStyle = FX.judge.color;
+    g.fillText(FX.judge.label, 0, 0); g.shadowBlur = 0; g.font = '700 14px Oxanium,sans-serif'; g.fillStyle = '#eef0ff';
+    g.fillText(FX.judge.detail, 0, 26); g.restore(); g.textAlign = 'left';
+  }
   if (S.running && S.loopTarget) {
-    g.fillStyle = S.loopDone ? '#3ddc84' : '#ffb347'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'right';
-    g.fillText(S.loopDone ? `🎯 Objectif ${S.loopTarget} BPM atteint !` : `🔁 Boucle ${S.bpm} → ${S.loopTarget} BPM · ${S.loopClean}/2`, W - 12, H - 16); g.textAlign = 'left';
+    g.fillStyle = S.loopDone ? '#3dff9a' : '#f2b84b'; g.font = '700 13px Oxanium,sans-serif'; g.textAlign = 'right';
+    g.fillText(S.loopDone ? `🎯 OBJECTIF ${S.loopTarget} BPM ATTEINT` : `🔁 BOUCLE ${S.bpm} → ${S.loopTarget} BPM · ${S.loopClean}/2`, W - 12, H - 14); g.textAlign = 'left';
   }
-  // décompte
   const m0 = S.measures.find(m => m.countIn && now < m.end);
   if (S.running && m0) {
-    const beat = Math.floor((now - m0.start) / beatDur()) + 1;
-    if (beat >= 1) { g.fillStyle = '#ffb347'; g.font = '800 64px -apple-system,sans-serif'; g.textAlign = 'center'; g.fillText(beat, W / 2, H / 2); g.textAlign = 'left'; }
+    const beat = Math.floor((now - m0.start) / beatDur()) + 1, ph = ((now - m0.start) / beatDur()) % 1;
+    if (beat >= 1) {
+      g.save(); g.translate(W / 2, H / 2); g.scale(1.4 - ph * .4, 1.4 - ph * .4); g.globalAlpha = 1 - ph * .6;
+      g.textAlign = 'center'; g.font = '800 72px Oxanium,sans-serif'; g.shadowColor = '#f2b84b'; g.shadowBlur = 30; g.fillStyle = '#ffdf8e';
+      g.fillText(beat, 0, 0); g.restore();
+    }
   }
-  // popups
-  S.popups = S.popups.filter(p => pnow - p.at < 900);
-  S.popups.forEach((p, i) => {
-    const age = (pnow - p.at) / 900; g.globalAlpha = 1 - age; g.textAlign = 'center';
-    g.fillStyle = p.color; g.font = '800 30px -apple-system,sans-serif';
-    const px = Math.min(W - 110, hitX + 120), py = H / 2 - 10 - age * 30 - (S.popups.length - 1 - i) * 4;
-    g.fillText(p.label, px, py);
-    g.font = '600 15px -apple-system,sans-serif'; g.fillText(p.detail, px, py + 26);
-    g.globalAlpha = 1; g.textAlign = 'left';
-  });
   if (!S.running && !S.calib) {
-    g.fillStyle = '#8b95a3'; g.font = '500 16px -apple-system,sans-serif'; g.textAlign = 'center';
-    g.fillText('Appuie sur ▶ Démarrer — 1 mesure de décompte, puis frappe sur les cibles', W / 2, H / 2 + 4); g.textAlign = 'left';
+    g.textAlign = 'center'; g.font = '700 18px Oxanium,sans-serif'; g.fillStyle = '#ffdf8e';
+    g.fillText('▶ APPUIE SUR JOUER', W / 2, H / 2 - 8);
+    g.font = '500 13px Inter,sans-serif'; g.fillStyle = '#8e93c0'; g.fillText('1 mesure de décompte, puis frappe sur les cibles', W / 2, H / 2 + 16); g.textAlign = 'left';
   }
 }
 
@@ -774,7 +834,8 @@ function renderExList() {
     const gname = ex.group || 'Djembé → Batterie';
     if (gname !== grp) { grp = gname; const h = document.createElement('div'); h.className = 'exgroup'; h.textContent = gname; $('exList').appendChild(h); }
     const b = document.createElement('button');
-    b.innerHTML = `${esc(ex.name)}<small>${esc(ex.desc)}</small>`;
+    const best = store.history?.[ex.id]?.best || 0, st = best >= 95 ? 3 : best >= 85 ? 2 : best >= 70 ? 1 : 0;
+    b.innerHTML = `${ex.id !== 'free' ? `<span class="stars" title="Meilleur score ${best} %"><b>${'★'.repeat(st)}</b>${'★'.repeat(3 - st)}</span>` : ''}${esc(ex.name)}<small>${esc(ex.desc)}</small>`;
     if (ex.custom) {                                        // rythme perso : bouton modifier
       const e = document.createElement('span'); e.className = 'exedit'; e.textContent = '✎'; e.title = 'Modifier';
       e.onclick = ev => { ev.stopPropagation(); openEditor(ex.custom); }; b.prepend(e);
@@ -817,7 +878,7 @@ function syncUI() {
   $('cool').value = S.cool; $('coolVal').textContent = S.cool;
   $('lat').value = S.latency; $('latVal').textContent = (S.latency > 0 ? '+' : '') + S.latency;
   $('ignorePitch').checked = S.ignorePitch; $('bal').value = S.bal; $('balVal').textContent = (+S.bal).toFixed(2);
-  $('vol').value = S.vol; $('hudEx').textContent = S.ex.name.split('—')[0].trim();
+  $('vol').value = S.vol; $('hudEx').textContent = S.ex.name; $('fxOn').checked = S.fx;
   const locked = S.ex.id !== 'free'; $('sig').disabled = locked;
 }
 function setBpm(v) { S.bpm = Math.max(50, Math.min(120, v)); syncUI(); } // pris en compte à la mesure suivante
@@ -1147,4 +1208,59 @@ $('diagCopy').onclick = async () => {
   $('diagMsg').textContent = ok ? `✔ Rapport copié (${S.diag.length} lignes) : colle-le dans la conversation avec Claude.`
     : '⚠ Copie automatique refusée : le texte est sélectionné ci-dessus, fais Cmd+C.';
 };
+
+// ---------- Gamification : score, combo, XP, niveaux, rangs ----------
+const RANKS = [[1, 'Bois', '#c9a36a'], [5, 'Bronze', '#e0905a'], [10, 'Argent', '#d6dfeb'], [15, 'Or', '#ffcf4d'],
+  [20, 'Platine', '#5fe3d0'], [30, 'Diamant', '#7ab8ff'], [40, 'Griot', '#ff6bd5']];
+const xpFor = L => 50 * L * (L - 1);                        // XP total pour atteindre le niveau L
+const levelOf = xp => { let L = 1; while (xp >= xpFor(L + 1)) L++; return L; };
+const rankOf = L => [...RANKS].reverse().find(r => L >= r[0]);
+function comboMult() { return 1 + Math.min(3, Math.floor((S.combo || 0) / 10)) * .5; }
+function renderPlayer() {
+  const xp = store.xp || 0, L = levelOf(xp), [, name, col] = rankOf(L), a = xpFor(L), b = xpFor(L + 1);
+  $('plLevel').textContent = L; $('plRank').textContent = `${name} · niv. ${L}`;
+  $('player').style.setProperty('--rank', col);
+  $('xpFill').style.width = ((xp - a) / (b - a) * 100).toFixed(1) + '%';
+  $('xpTxt').textContent = `${xp - a} / ${b - a} XP`;
+}
+function addXP(n) {
+  if (n <= 0) return;
+  const before = levelOf(store.xp || 0);
+  store.xp = (store.xp || 0) + n; S.sessionXP = (S.sessionXP || 0) + n;
+  const after = levelOf(store.xp);
+  renderPlayer();
+  if (after > before) {
+    const [, name, col] = rankOf(after);
+    $('luLevel').textContent = after; $('luRank').textContent = `Rang ${name}`;
+    $('lvlUp').style.setProperty('--rank', col); $('lvlUp').hidden = false; saveStore();
+    clearTimeout(addXP.t); addXP.t = setTimeout(() => $('lvlUp').hidden = true, 2200);
+  }
+}
+$('lvlUp').onclick = () => $('lvlUp').hidden = true;
+function updateGameHud() {
+  $('hudScore').textContent = (S.score || 0).toLocaleString('fr-FR');
+  $('hudCombo').textContent = S.combo ? `${S.combo} ×${comboMult()}` : '0';
+  $('hudCombo').parentElement.classList.toggle('hot', S.combo >= 10);
+}
+function gameHit(note, score, color) {
+  const good = score >= 75;
+  if (good) { S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo); } else S.combo = 0;
+  const pts = Math.round(score * comboMult());
+  S.score += pts; addXP(Math.max(1, Math.round(pts / 10)));
+  const kind = note.type === 'any' ? 'any' : note.type;
+  spawn(kind, color, score >= 100 ? 28 : score >= 75 ? 14 : 6);
+  if (score >= 100) spawn(kind, '#ffffff', 8);
+  if ([10, 25, 50, 100, 200].includes(S.combo)) { FX.burst = { text: `🔥 COMBO ${S.combo} !`, at: performance.now() }; spawn(kind, '#ff6bd5', 40); }
+  if (!good && S.fx) FX.shake = 6;
+  updateGameHud();
+}
+function gameMiss() {
+  S.combo = 0; updateGameHud();
+  if (S.fx) { FX.miss = 1; FX.shake = 10; }
+}
+$('fxOn').onchange = e => { S.fx = e.target.checked; saveSettings(); };
+if (store.hideBanner) $('headphones').hidden = true;
+$('bannerClose').onclick = () => { $('headphones').hidden = true; store.hideBanner = true; saveStore(); };
+S.score = S.score || 0; S.combo = S.combo || 0;
+renderPlayer(); updateGameHud(); syncUI(); renderExList();
 

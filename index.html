@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e1116">
+<meta name="theme-color" content="#0a0b14">
 <title>Djembé Coach → Batterie</title>
 <meta name="claude:search" content="Coach rythmique interactif pour s'entraîner au djembé en préparation à la batterie. Un métronome et une piste défilante de cibles basse et tonique notent chaque frappe (parfait, bien, trop tôt, trop tard) avec l'écart en millisecondes. Cinq exercices progressifs, interface sombre façon jeu de rythme.">
 
@@ -14,46 +14,58 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Djembé Coach">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>🥁 Djembé Coach <small>→ Batterie</small></h1>
+<div class="bgfx" aria-hidden="true"></div>
+<header class="topbar">
+  <div class="brand"><img src="icons/icon-192.png" alt="" width="36" height="36"><div><b>DJEMBÉ</b><span>COACH</span></div></div>
+  <div class="player" id="player" title="Ton niveau de joueur">
+    <div class="emblem" id="emblem"><span id="plLevel">1</span></div>
+    <div class="pinfo"><b id="plRank">Bois</b><div class="xpbar"><i id="xpFill"></i></div><small id="xpTxt">0 / 100 XP</small></div>
+  </div>
   <div class="head-actions">
-    <button id="btnInstall" class="ghost" hidden>📲 Installer</button>
-    <button id="btnDash" class="ghost">📊 Progrès</button>
-    <button id="btnFull" class="ghost" title="Plein écran">⛶</button>
+    <button id="btnInstall" class="icon" hidden title="Installer l'appli">📲</button>
+    <button id="btnDash" class="icon" title="Progrès">📊</button>
+    <button id="btnFull" class="icon" title="Plein écran">⛶</button>
   </div>
 </header>
 
-<div id="headphones" class="banner">🎧 <b>Casque recommandé</b> — sinon le micro capte le clic du métronome et compte de fausses frappes.</div>
+<div id="headphones" class="banner">🎧 <span><b>Casque recommandé</b> : sinon le micro capte le clic.</span><button id="bannerClose" class="x" aria-label="Masquer">✕</button></div>
 
 <main>
   <section class="stage">
+    <div class="stagehead">
+      <div><small>EXERCICE</small><h1 id="hudEx">—</h1></div>
+      <div class="views"><button id="vTrack" class="sel">🎯 Piste</button><button id="vStaff">🎼 Partition</button></div>
+    </div>
     <div class="hud">
-      <div><span class="lbl">Exercice</span><span id="hudEx">—</span></div>
-      <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
+      <div class="score"><span class="lbl">Score</span><span id="hudScore">0</span></div>
+      <div class="combo"><span class="lbl">Combo</span><span id="hudCombo">0</span></div>
       <div><span class="lbl">Précision</span><span id="hudAcc">—</span></div>
       <div><span class="lbl">Série ≥88 %</span><span id="hudStreak">0/8</span></div>
+      <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
       <div><span class="lbl">Tendance</span><span id="hudTrend">—</span></div>
     </div>
-    <div class="views"><button id="vTrack" class="sel">🎯 Piste djembé</button><button id="vStaff">🎼 Partition batterie</button></div>
-    <canvas id="track"></canvas>
+    <div class="arena"><canvas id="track"></canvas></div>
     <div class="pads">
-      <button class="pad tone" id="padTone">Tonique / Claquée<small>touche J</small></button>
-      <button class="pad bass" id="padBass">Basse<small>touche F</small></button>
+      <button class="pad tone" id="padTone">TONIQUE<small>touche J</small></button>
+      <button class="pad bass" id="padBass">BASSE<small>touche F</small></button>
     </div>
     <div class="transport">
-      <button id="btnStart" class="big primary">▶ Démarrer</button>
-      <button id="btnMic" class="big">🎤 Activer le micro</button>
+      <button id="btnStart" class="big primary">▶ JOUER</button>
+      <button id="btnMic" class="big">🎤 Micro</button>
     </div>
   </section>
 
   <aside class="panel">
-    <h2>Exercices</h2>
-    <div id="exList" class="exlist"></div>
+    <details class="sec" open><summary>⚔️ Exercices</summary>
+      <div id="exList" class="exlist"></div>
+    </details>
 
-    <h2>Métronome</h2>
+    <details class="sec"><summary>🥁 Métronome & son</summary>
     <label class="row">Tempo <b><span id="bpmVal">60</span> BPM</b></label>
     <div class="bpmrow">
       <button class="small" id="bpmMinus">−5</button>
@@ -74,8 +86,10 @@
     <label class="row">Volume accompagnement <input type="range" id="accVol" min="0" max="1" step="0.05" value="0.6"></label>
     <label class="row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
+    <label class="row check"><input type="checkbox" id="fxOn" checked> Effets visuels (particules, secousses)</label>
+    </details>
 
-    <h2>Mode boucle</h2>
+    <details class="sec"><summary>🔁 Mode boucle</summary>
     <label class="row check"><input type="checkbox" id="loopOn"> Boucle avec tempo adaptatif</label>
     <div id="loopOpts">
       <label class="row">Démarrer à
@@ -83,8 +97,9 @@
       <label class="row" id="loopBarRow">Mesure à boucler <select id="loopBar"></select></label>
       <p class="hint">Le tempo choisi devient l'objectif. +2 BPM toutes les 2 mesures réussies (≥ 88 %), −2 BPM après une mesure ratée (&lt; 70 %).</p>
     </div>
+    </details>
 
-    <h2>Détection micro</h2>
+    <details class="sec"><summary>🎤 Détection micro</summary>
     <div class="meter"><div id="meterBar"></div><div id="meterTh"></div></div>
     <label class="row">Seuil (sensibilité) <b id="thVal">0.10</b></label>
     <input type="range" id="th" min="0.01" max="0.6" step="0.01" value="0.10">
@@ -108,14 +123,18 @@
       <textarea id="diagText" rows="5" readonly hidden></textarea>
       <div id="diagMsg" class="hint"></div>
     </details>
+    </details>
 
-    <h2>Latence</h2>
+    <details class="sec"><summary>⏱️ Latence</summary>
     <label class="row">Décalage <b><span id="latVal">0</span> ms</b></label>
     <input type="range" id="lat" min="-500" max="500" step="1" value="0">
     <button id="btnCalib" class="wide">🎯 Calibrer (8 frappes sur le clic)</button>
     <div id="calibMsg" class="hint"></div>
+    </details>
   </aside>
 </main>
+
+<div id="lvlUp" class="lvlup" hidden><div class="lvlbox"><div class="emblem big" id="luEmblem"><span id="luLevel">2</span></div><h2>NIVEAU SUPÉRIEUR !</h2><p id="luRank"></p></div></div>
 
 <dialog id="dlgLevel">
   <h3>🔥 8 mesures à ≥ 88 % !</h3>
