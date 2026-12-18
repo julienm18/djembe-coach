@@ -256,3 +256,6 @@ th{color:var(--mut);font-weight:500}
 .pad.kick{background:linear-gradient(#4a2a0f,#2a1808);border-color:#ff9a3c;color:#ff9a3c}
 .pads.feet .pad{height:64px}
 .pads[hidden]{display:none}
+.feet-hint{grid-column:1/-1;margin:0;font-size:.8rem;color:var(--mut);display:none}
+.pads.feet.guided .feet-hint{display:block}
+.pads.feet.guided .pad{opacity:.7}

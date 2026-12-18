@@ -1523,11 +1523,11 @@ $('djVol').oninput = e => { S.djVol = +e.target.value; if (S.djBus) S.djBus.gain
 function footTap(kind) {
   ensureCtx();
   if (!S.micOn || S.guideMic) INSTR[kind === 'kick' ? 'footKick' : 'footHat'](S.ctx, S.ctx.currentTime, human(.85));
-  onHit(S.ctx.currentTime, kind, false);
+  if (S.feetMode === 'score') onHit(S.ctx.currentTime, kind, false);   // mode guidé : le pad joue juste le son
 }
 $('padHhf').addEventListener('pointerdown', e => { e.preventDefault(); footTap('hhf'); });
 $('padKick').addEventListener('pointerdown', e => { e.preventDefault(); footTap('kick'); });
-function syncFeet() { $('feetPads').hidden = !S.ex.feet || S.feetMode !== 'score'; $('feetMode').value = S.feetMode; }
+function syncFeet() { $('feetPads').hidden = !S.ex.feet; $('feetPads').classList.toggle('guided', S.feetMode !== 'score'); $('feetMode').value = S.feetMode; }
 $('feetMode').onchange = e => { S.feetMode = e.target.value; saveSettings(); syncFeet(); };
 const _syncUI = syncUI; syncUI = function () { _syncUI(); syncFeet(); };
 syncFeet();
