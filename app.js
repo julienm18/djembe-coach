@@ -99,7 +99,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, micDevice: '', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, micDevice: '', songNotes: '2', songSig: '4/4', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -109,7 +109,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice, songNotes:S.songNotes, songSig:S.songSig }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -497,6 +497,7 @@ function checkMeasures(now) {
 // ---------- Transport ----------
 function start() {
   const ctx = ensureCtx();
+  if (S.songOn && S.song && !S.demo && +S.songNotes) { const se = songExercise(); if (se) { S.exPrev = S.ex; S.ex = se; } }
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
   updateGameHud();
@@ -527,6 +528,7 @@ function stop() {
   if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
   saveStore();
   showSummary();
+  if (S.exPrev) { S.ex = S.exPrev; S.exPrev = null; syncUI(); }
   renderExList();
 }
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1623,13 +1625,14 @@ $('songFile').onchange = async e => {
   try {
     const ctx = ensureCtx();
     const buf = await ctx.decodeAudioData(await f.arrayBuffer());
-    S.song = buf; S.songBufs = { 1: buf }; S.songName = f.name;
+    S.song = buf; S.songBufs = { 1: buf }; S.songName = f.name; S.songDef = null;
     const saved = store.songs?.[f.name];
     songMsg(`🎵 <b>${esc(f.name)}</b> · ${Math.floor(buf.duration / 60)} min ${String(Math.round(buf.duration % 60)).padStart(2, '0')}`);
     if (saved) { S.songBpm = saved.bpm; S.songFirst = saved.first; syncSongUI(); songMsg($('songMsg').innerHTML + ' · réglages retrouvés'); }
     else await songDetect();
     S.songOn = true; $('songOn').checked = true;
     if (S.songSpeed !== 1) prepareSpeed(S.songSpeed);
+    songMsg($('songMsg').innerHTML + '<br>🥁 Notes générées automatiquement depuis la batterie du morceau : fiables quand la batterie ressort bien, <b>approximatives</b> sur un mix chargé (basse, synthés). En cas de doute : niveau « simple » ou « Exercice choisi ».');
   } catch (err) { songMsg('❌ Fichier illisible : ' + esc(err.message || err)); }
 };
 function syncSongUI() {
@@ -1881,8 +1884,102 @@ $('btnSongLib').onclick = async () => {
   S.libCache = S.libCache || {};
   const { buf, first } = S.libCache[def.id] || (S.libCache[def.id] = await renderSong(def, p => songMsg(`⏳ Création du morceau… ${Math.round(p * 100)} %`)));
   S.song = buf; S.songBufs = { 1: buf }; S.songName = '★ ' + def.name; S.songBpm = def.bpm; S.songFirst = first;
-  S.songOn = true; campGo(def.ex); syncSongUI();
+  S.songOn = true; S.songDef = def; campGo(def.ex); syncSongUI();
   if (S.songSpeed !== 1) prepareSpeed(S.songSpeed);
   const ex = EXERCISES.find(e => e.id === def.ex);
-  songMsg(`🎵 <b>${esc(def.name)}</b> · ${Math.floor(buf.duration / 60)} min ${String(Math.round(buf.duration % 60)).padStart(2, '0')} · intro 4 mesures, couplet, refrain, break, reprise<br>Exercice conseillé chargé : <b>${esc(ex ? ex.name : '')}</b>. Appuie sur ▶ JOUER.`);
+  songMsg(`🎵 <b>${esc(def.name)}</b> · ${Math.floor(buf.duration / 60)} min ${String(Math.round(buf.duration % 60)).padStart(2, '0')} · intro 4 mesures, couplet, refrain, break, reprise<br>Notes : <b>${+S.songNotes ? 'rythme du morceau' : esc(ex ? ex.name : '')}</b>. Appuie sur ▶ JOUER.`);
 };
+// ---------- Notes générées depuis le morceau : grosse caisse → Basse, caisse claire → Tonique ----------
+// Niveaux : 1 = temps seulement, 2 = croches, 3 = doubles croches
+const SONG_LEVELS = { 1: 'Simple (sur les temps)', 2: 'Normal (croches)', 3: 'Complet (doubles croches)' };
+function keepSlot(i, steps, lvl, sig) {             // i = case en doubles croches
+  if (lvl >= 3) return true;
+  if (sig === '6/8') return lvl === 1 ? i % 2 === 0 && (i / 2) % 3 === 0 : i % 2 === 0;
+  return lvl === 1 ? i % 4 === 0 : i % 2 === 0;
+}
+function barToNotes(hits, steps, lvl, sig) {        // hits[i] = 'bass' | 'tone' | null
+  const out = []; let alt = 0;
+  for (let i = 0; i < steps; i++) {
+    if (!hits[i] || !keepSlot(i, steps, lvl, sig)) continue;
+    out.push({ t: sig === '6/8' ? i / 2 : i / 4, type: hits[i], hand: alt++ % 2 ? 'G' : 'D', kit: [hits[i] === 'bass' ? 'bd' : 'sn'] });
+  }
+  return out;
+}
+// Morceaux de l'appli : on connaît la partition de batterie exacte
+function songBarsFromDef(def, lvl) {
+  const steps = def.sig === '6/8' ? 12 : 16;
+  return songPlan(def).map(p => {
+    const hits = Array(steps).fill(null);
+    if (p.end) hits[0] = 'bass';
+    else if (p.fill) { for (let i = 0; i < steps; i++) if (i % 2 === 0 || i >= steps / 2) hits[i] = 'tone'; hits[0] = 'bass'; }
+    else if (def.trad) { [...'B.TTS.TT'].forEach((c, i) => { if (c !== '.' && !p.noHarm) hits[i * 2] = c === 'B' ? 'bass' : 'tone'; }); if (p.noHarm) [0, 6, 8, 12].forEach(i => hits[i] = i % 8 ? 'tone' : 'bass'); }
+    else for (let i = 0; i < steps; i++) { if (def.drums.k[i] === 'x') hits[i] = 'bass'; else if (def.drums.s[i] === 'x') hits[i] = 'tone'; }
+    if (def.trad && !p.noHarm && lvl >= 3) {}      // Kuku : déjà en croches
+    const n = barToNotes(hits, steps, lvl, def.sig);
+    return n.length ? n : [{ t: 0, type: 'bass', hand: 'D', kit: ['bd'] }];
+  });
+}
+// Fichiers : analyse en deux bandes (graves < 150 Hz = grosse caisse ; médiums = caisse claire), calée sur la grille du tempo
+function songBarsFromAudio(buf, bpm, first, sig, lvl) {
+  const sr = buf.sampleRate, ds = 2, fs = sr / ds, hop = 64, fps = fs / hop;
+  const chs = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i));
+  const n = Math.floor(buf.length / ds), aL = 1 - Math.exp(-2 * Math.PI * 150 / fs), aH = 1 - Math.exp(-2 * Math.PI * 5000 / fs), aM = 1 - Math.exp(-2 * Math.PI * 1500 / fs);
+  const F = Math.floor(n / hop), eLo = new Float32Array(F), eHi = new Float32Array(F);
+  let l1 = 0, l2 = 0, h1 = 0, m1 = 0;
+  for (let i = 0; i < n; i++) {
+    let x = 0; for (const c of chs) x += c[i * ds]; x /= chs.length;
+    l1 += aL * (x - l1); l2 += aL * (l1 - l2); h1 += aH * (x - h1); m1 += aM * (x - m1);
+    const lo = l2, hi = h1 - m1, k = (i / hop) | 0;   // hi = 1,5–5 kHz : claquement de la caisse claire (basse et nappes en dessous, charleston au-dessus)
+    if (k < F) { eLo[k] += lo * lo; eHi[k] += hi * hi; }
+  }
+  // énergie lissée sur ~23 ms, puis montée par rapport à la fenêtre précédente (= attaque)
+  const smooth = e => { const o = new Float32Array(e.length); let acc = 0; for (let k = 0; k < e.length; k++) { acc += e[k] - (k >= 8 ? e[k - 8] : 0); o[k] = acc; } return o; };
+  const flux = e0 => { const e = smooth(e0), o = new Float32Array(e.length); for (let k = 8; k < e.length; k++) o[k] = Math.max(0, Math.log(1e-7 + e[k]) - Math.log(1e-7 + e[k - 8])); return o; };
+  const eAll = eLo.map((v, k) => v + eHi[k]), oAll = flux(eAll), oLo = flux(eLo), oHi = flux(eHi);
+  const beats = sig === '6/8' ? 6 : 4, steps = sig === '6/8' ? 12 : 16, bd = 60 / bpm, bar = beats * bd, st = bar / steps;
+  const nBars = Math.max(1, Math.floor((buf.duration - first) / bar));
+  const win = Math.max(1, Math.round(st * .4 * fps)), post = Math.round(.05 * fps);
+  const slots = [];
+  for (let b = 0; b < nBars; b++) for (let i = 0; i < steps; i++) {
+    const c = Math.round((first + b * bar + i * st) * fps); let m = 0, at = c, ml = 0, mh = 0;
+    for (let k = c - win; k <= c + win; k++) if (k > 0 && k < oAll.length) { if (oAll[k] > m) { m = oAll[k]; at = k; } ml = Math.max(ml, oLo[k]); mh = Math.max(mh, oHi[k]); }
+    let lo = 0, al = 0; for (let k = at; k < Math.min(eAll.length, at + post); k++) { lo += eLo[k]; al += eAll[k]; }
+    slots.push({ on: m, ml, mh, r: al ? lo / al : 0 });                       // r = part de graves juste après l'attaque
+  }
+  const th = key => { const v = slots.map(x => x[key]).sort((x, y) => x - y); return Math.max(v[Math.floor(v.length * .6)] * 1.4, v[Math.floor(v.length * .97)] * .3); };
+  const tL = th('ml'), tH = th('mh');
+  slots.forEach(x => x.hit = x.ml > tL || x.mh > tH);            // frappe présente dans l'une des deux bandes
+  // séparation grave / médium : seuil d'Otsu sur la part de graves des frappes retenues
+  const rs = slots.filter(x => x.hit).map(x => x.r).sort((x, y) => x - y);
+  let split = .5, bestV = -1;
+  for (let i = 1; i < rs.length; i++) {
+    const a = rs.slice(0, i), c = rs.slice(i), ma = a.reduce((x, y) => x + y) / a.length, mc = c.reduce((x, y) => x + y) / c.length;
+    const v = a.length * c.length * (ma - mc) ** 2; if (v > bestV) { bestV = v; split = (rs[i - 1] + rs[i]) / 2; }
+  }
+  if (rs.length < 4 || rs[rs.length - 1] - rs[0] < .15) split = .5;
+  const bars = [];
+  for (let b = 0; b < nBars; b++) {
+    const hits = Array(steps).fill(null);
+    for (let i = 0; i < steps; i++) {
+      const x = slots[b * steps + i], nl = x.ml / tL, nh = x.mh / tH;
+      if (!x.hit) continue;
+      hits[i] = nl >= nh * 1.1 ? 'bass' : 'tone';               // bande dont l'attaque ressort le plus
+    }
+    const notes = barToNotes(hits, steps, lvl, sig);
+    bars.push(notes.length ? notes : [{ t: 0, type: 'any', hand: 'D' }]);   // mesure calme : on garde au moins le 1er temps
+  }
+  return bars;
+}
+function songExercise() {
+  const lvl = +S.songNotes; if (!lvl) return null;
+  const key = `${S.songName}|${lvl}|${S.songBpm}|${S.songFirst}|${S.songSig}`;
+  if (S.songExKey === key) return S.songEx;
+  const sig = S.songDef ? S.songDef.sig : S.songSig;
+  const bars = S.songDef ? songBarsFromDef(S.songDef, lvl) : songBarsFromAudio(S.song, S.songBpm, S.songFirst, sig, lvl);
+  S.songExKey = key;
+  S.songEx = { id: 'song', group: 'Morceau', name: '🎧 ' + S.songName.replace(/^★ /, ''), desc: 'Rythme du morceau · ' + SONG_LEVELS[lvl], sig, sub: sig === '6/8' ? 1 : lvl >= 3 ? 4 : 2, bars };
+  return S.songEx;
+}
+$('songNotes').value = S.songNotes; $('songSig').value = S.songSig;
+$('songNotes').onchange = e => { S.songNotes = e.target.value; saveSettings(); };
+$('songSig').onchange = e => { S.songSig = e.target.value; saveSettings(); };

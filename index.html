@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -83,6 +83,9 @@
       <label class="row">Tempo du morceau <span><input type="number" id="songBpm" step="0.1" min="40" max="240" class="num"> BPM</span></label>
       <label class="row">1er temps à <span><input type="number" id="songFirst" step="0.01" min="0" class="num"> s</span></label>
       <div class="bpmrow songbtns"><button id="btnSongDetect" class="small">🔎 Détecter</button><button id="btnSongPreview" class="small">▶ Écouter</button><button id="btnSongTap" class="small" disabled>👆 Taper (T)</button></div>
+      <label class="row">Notes à jouer
+        <select id="songNotes"><option value="1">Rythme du morceau · simple</option><option value="2">Rythme du morceau · normal</option><option value="3">Rythme du morceau · complet</option><option value="0">Exercice choisi (groove)</option></select></label>
+      <label class="row">Mesure (fichiers) <select id="songSig"><option value="4/4">4/4</option><option value="6/8">6/8</option></select></label>
       <label class="row">Vitesse
         <select id="songSpeed"><option value="1">100 %</option><option value="0.9">90 %</option><option value="0.8">80 %</option><option value="0.7">70 %</option><option value="0.6">60 %</option><option value="0.5">50 %</option></select></label>
       <label class="row check"><input type="checkbox" id="songClick"> Garder le clic du métronome</label>
@@ -231,6 +234,6 @@
   <div class="dlg-actions"><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=34"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>
