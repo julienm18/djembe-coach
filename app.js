@@ -1060,7 +1060,12 @@ $('diagCopy').onclick = async () => {
     `Frappes ${st.hits}, presque ${st.near}, doubles ${st.dbl}, graves basse ${st.mb ?? '—'} %, tonique ${st.mt ?? '—'} %`,
     ...st.tips.map(t => '- ' + t), '', 'temps;volume;graves;son;écart;résultat',
     ...S.diag.map(e => [(e.t - t0).toFixed(3), e.pk.toFixed(3), e.near ? '' : Math.round(e.ratio * 100), e.near ? 'sous seuil' : e.kind, e.gap != null ? Math.round(e.gap) : '', e.res || ''].join(';'))].join('\n');
-  try { await navigator.clipboard.writeText(txt); $('diagMsg').textContent = '✔ Rapport copié : colle-le dans la conversation avec Claude.'; }
-  catch { $('diagMsg').textContent = '✖ Copie refusée par le navigateur.'; }
+  // Le texte reste aussi affiché dans une zone sélectionnable, au cas où le navigateur refuse la copie.
+  const ta = $('diagText'); ta.hidden = false; ta.value = txt; ta.focus(); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  if (!ok) try { await navigator.clipboard.writeText(txt); ok = true; } catch {}
+  $('diagMsg').textContent = ok ? `✔ Rapport copié (${S.diag.length} lignes) : colle-le dans la conversation avec Claude.`
+    : '⚠ Copie automatique refusée : le texte est sélectionné ci-dessus, fais Cmd+C.';
 };
 

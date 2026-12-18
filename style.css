@@ -109,3 +109,4 @@ th{color:var(--mut);font-weight:500}
 .diagscroll{overflow-x:auto}
 .diagt{font-size:.75rem}.diagt th,.diagt td{padding:4px 5px;white-space:nowrap}
 .diagt tr.near td{color:var(--mut);font-style:italic}.diagt tr.dbl td{color:var(--warn)}
+#diagText{width:100%;margin-top:8px;font:12px/1.3 ui-monospace,monospace;background:#0a0d11;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px}
