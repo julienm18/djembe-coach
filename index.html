@@ -72,6 +72,15 @@
     <label class="row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
 
+    <h2>Mode boucle</h2>
+    <label class="row check"><input type="checkbox" id="loopOn"> Boucle avec tempo adaptatif</label>
+    <div id="loopOpts">
+      <label class="row">Démarrer à
+        <select id="loopDrop"><option value="5">−5 BPM</option><option value="10">−10 BPM</option><option value="20">−20 BPM</option><option value="30">−30 BPM</option></select></label>
+      <label class="row" id="loopBarRow">Mesure à boucler <select id="loopBar"></select></label>
+      <p class="hint">Le tempo choisi devient l'objectif. +2 BPM toutes les 2 mesures réussies (≥ 88 %), −2 BPM après une mesure ratée (&lt; 70 %).</p>
+    </div>
+
     <h2>Détection micro</h2>
     <div class="meter"><div id="meterBar"></div><div id="meterTh"></div></div>
     <label class="row">Seuil (sensibilité) <b id="thVal">0.10</b></label>

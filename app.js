@@ -48,7 +48,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  view: 'track', clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, view: 'track', clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -58,7 +58,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -112,7 +112,7 @@ const beatsPerMeasure = () => S.sig === '6/8' ? 6 : 4;
 const beatDur = () => 60 / S.bpm;        // 6/8 : le BPM compte les croches
 
 function currentPattern(idx = 1) {
-  if (S.ex.bars) return S.ex.bars[(idx - 1) % S.ex.bars.length];   // motif sur plusieurs mesures
+  if (S.ex.bars) return S.ex.bars[S.loop.on && S.loop.bar ? Math.min(S.loop.bar, S.ex.bars.length) - 1 : (idx - 1) % S.ex.bars.length];   // motif sur plusieurs mesures
   if (S.ex.id !== 'free') return S.ex.notes;
   const n = beatsPerMeasure() * S.sub, out = [];
   for (let i = 0; i < n; i++) out.push({ t: i / S.sub, type: 'any', hand: i % 2 ? 'G' : 'D' });
@@ -270,8 +270,9 @@ function checkMeasures(now) {
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
+    if (S.loopTarget) loopStep(acc);
     $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
-    if (S.streak >= 8 && S.ex.id !== 'free' && !S.ex.accel && S.bpm < 90 && !$('dlgLevel').open) {
+    if (S.streak >= 8 && S.ex.id !== 'free' && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
       S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
     }
   }
@@ -289,6 +290,11 @@ function start() {
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [] });
   S.nextMeasureTime = ctx.currentTime + .15;
+  S.loopTarget = 0;
+  if (S.loop.on && !S.ex.accel) {                             // mode boucle : on démarre plus lent que l'objectif
+    S.loopTarget = S.bpm; S.loopClean = 0; S.loopDone = false;
+    S.bpm = Math.max(50, S.bpm - S.loop.drop); syncUI();
+  }
   S.running = true; S.bpmStart = S.bpm;
   S.timer = setInterval(scheduler, 25); scheduler();
   $('btnStart').textContent = '■ Arrêter';
@@ -296,6 +302,7 @@ function start() {
 }
 function stop() {
   S.running = false; clearInterval(S.timer);
+  if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
   if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => S.master.gain.value = S.vol, 150); }
   $('btnStart').textContent = '▶ Démarrer';
@@ -652,6 +659,11 @@ function draw() {
     g.fillStyle = '#ffb347'; g.font = '700 15px -apple-system,sans-serif'; g.textAlign = 'center';
     g.fillText('🔇 SILENCE — garde le tempo', (a + b) / 2, 22); g.textAlign = 'left';
   }
+  // mode boucle : tempo actuel → objectif
+  if (S.running && S.loopTarget) {
+    g.fillStyle = S.loopDone ? '#3ddc84' : '#ffb347'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'right';
+    g.fillText(S.loopDone ? `🎯 Objectif ${S.loopTarget} BPM atteint !` : `🔁 Boucle ${S.bpm} → ${S.loopTarget} BPM · ${S.loopClean}/2`, W - 12, H - 16); g.textAlign = 'left';
+  }
   // décompte
   const m0 = S.measures.find(m => m.countIn && now < m.end);
   if (S.running && m0) {
@@ -695,7 +707,31 @@ function renderExList() {
   });
   $('exList').appendChild(nb);
 }
+// Tempo adaptatif : +2 BPM après 2 mesures réussies (≥ 88 %), −2 BPM après une mesure ratée (< 70 %)
+function loopStep(acc) {
+  if (acc >= 88) {
+    if (++S.loopClean >= 2) {
+      S.loopClean = 0;
+      if (S.bpm < S.loopTarget) { S.bpm = Math.min(S.loopTarget, S.bpm + 2); popup('+2 BPM', '#3ddc84', `${S.bpm} BPM`); }
+      else if (!S.loopDone) { S.loopDone = true; popup('🎯 OBJECTIF', '#3ddc84', `${S.loopTarget} BPM maîtrisé`); }
+    }
+  } else if (acc < 70) {
+    S.loopClean = 0;
+    if (S.bpm > 50) { S.bpm = Math.max(50, S.bpm - 2); S.loopDone = false; popup('−2 BPM', '#ff922b', `${S.bpm} BPM`); }
+  }
+  syncUI();
+}
+function syncLoopUI() {
+  $('loopOn').checked = S.loop.on; $('loopDrop').value = S.loop.drop;
+  const n = S.ex.bars ? S.ex.bars.length : 1;
+  $('loopBarRow').hidden = n < 2;
+  $('loopBar').innerHTML = '<option value="0">Toutes</option>' + Array.from({ length: n }, (_, i) => `<option value="${i + 1}">Mesure ${i + 1}</option>`).join('');
+  if (S.loop.bar > n) S.loop.bar = 0;
+  $('loopBar').value = S.loop.bar;
+  $('loopOpts').classList.toggle('dim', !S.loop.on);
+}
 function syncUI() {
+  syncLoopUI();
   $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
   $('mute').value = S.mute; $('clickSound').value = S.clickSound; $('voice').checked = S.voice; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
@@ -720,6 +756,9 @@ $('vTrack').onclick = () => setView('track');
 $('vStaff').onclick = () => setView('staff');
 $('clickSound').onchange = e => { S.clickSound = e.target.value; saveSettings(); const c = ensureCtx(); click(c.currentTime + .05, 2); click(c.currentTime + .45, 1); };
 $('voice').onchange = e => { S.voice = e.target.checked; saveSettings(); if (S.voice) speakCount(1); };
+$('loopOn').onchange = e => { S.loop.on = e.target.checked; syncUI(); saveSettings(); };
+$('loopDrop').onchange = e => { S.loop.drop = +e.target.value; saveSettings(); };
+$('loopBar').onchange = e => { S.loop.bar = +e.target.value; saveSettings(); };
 $('mute').onchange = e => { S.mute = e.target.value; saveSettings(); };
 $('accent').onchange = e => { S.accent = e.target.checked; saveSettings(); };
 $('vol').oninput = e => { S.vol = +e.target.value; if (S.master) S.master.gain.value = S.vol; saveSettings(); };

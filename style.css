@@ -101,3 +101,4 @@ th{color:var(--mut);font-weight:500}
 .edcell.beat{background:#1a2029}.edcell.bar{margin-left:6px}.edhead.bar{margin-left:6px}
 .edcell.on.tone{background:var(--tone);color:#0a0d11}.edcell.on.bass{background:var(--bass);color:#0a0d11}.edcell.on.any{background:#e7ebf0;color:#0a0d11}
 .exedit{float:right;padding:0 4px 0 10px;color:var(--acc);font-size:1.1rem}
+#loopOpts.dim{opacity:.45}
