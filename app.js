@@ -1296,7 +1296,8 @@ function renderCamp() {
   p.forEach((e, i) => {
     const b = campBest(e), st = campStars(b), locked = i >= open, cur = i === open - 1;
     stars += st;
-    if (e.group !== grp) { grp = e.group; html += `<div class="camp-ch">Chapitre · ${esc(grp)}</div>`; }
+    const gname = e.group || 'Djembé → Batterie';
+    if (gname !== grp) { grp = gname; html += `<div class="camp-ch">Chapitre · ${esc(grp)}</div>`; }
     html += `<button class="camp-node${locked ? ' locked' : ''}${cur ? ' cur' : ''}${st >= 2 ? ' done' : ''}" ${locked ? 'disabled' : `onclick="campGo('${e.id}')"`}>
       <span class="camp-dot">${locked ? '🔒' : cur ? '⚔️' : i + 1}</span>
       <span class="camp-txt"><b>${esc(e.name)}</b><small>${locked ? 'Verrouillé · 2 ★ au niveau précédent' : cur ? `Mission en cours · meilleur score ${b} %` : `Meilleur score ${b} %`}</small></span>
