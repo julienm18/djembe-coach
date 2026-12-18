@@ -1769,3 +1769,120 @@ $('micDevice').onchange = async e => {
 };
 navigator.mediaDevices?.enumerateDevices && listMics();
 
+// ---------- Morceaux de l'appli : compositions originales générées (libres de droits), tempo et 1er temps exacts ----------
+const midiF = m => 440 * 2 ** ((m - 69) / 12);
+const CHORD = { M: [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10], M7: [0, 4, 7, 11] };
+const chordNotes = ([root, q]) => CHORD[q].map(i => root + i);
+Object.assign(INSTR, {
+  pad(ctx, t, notes, dur) {                                 // nappe d'accords douce
+    const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.value = 1600;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .08); g.gain.setValueAtTime(.05, t + dur - .1); g.gain.linearRampToValueAtTime(0, t + dur);
+    lp.connect(g).connect(S.accBus);
+    for (const m of notes) for (const d of [-4, 4]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiF(m); o.detune.value = d; o.connect(lp); o.start(t); o.stop(t + dur + .05); }
+  },
+  stab(ctx, t, notes, dur = .14) {                          // accord court (skank reggae, funk)
+    const bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1200; bp.Q.value = .8;
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); bp.connect(g).connect(S.accBus);
+    for (const m of notes) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = midiF(m + 12); o.connect(bp); o.start(t); o.stop(t + dur + .02); }
+  },
+  pluck(ctx, t, m) {                                        // petite mélodie
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = midiF(m);
+    g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(S.accBus); o.start(t); o.stop(t + .4);
+  },
+  crash(ctx, t) {
+    const n = noise(ctx), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 5000;
+    g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.4); n.loop = true; n.connect(f).connect(g).connect(S.accBus); n.start(t); n.stop(t + 1.5);
+  },
+});
+// Motifs en doubles croches (4/4 : 16 cases, 6/8 : 12 cases). k = grosse caisse, s = caisse claire, g = note fantôme, h = charleston, o = ouvert
+const SONGS = [
+  { id: 'rock', name: 'Route 100 — rock droit', sig: '4/4', bpm: 100, ex: 'n2', key: 57,
+    drums: { k: 'x.......x.x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
+    prog: [[[57, 'm'], [53, 'M'], [48, 'M'], [55, 'M']], [[53, 'M'], [48, 'M'], [55, 'M'], [57, 'm']]], bassRh: 'x.x.x.x.x.x.x.x.', style: 'pad' },
+  { id: 'funk', name: 'Cuivre Chaud — funk', sig: '4/4', bpm: 96, ex: 'i8', key: 52,
+    drums: { k: 'x..x..x...x..x..', s: '....x..g.g..x..g', h: 'xxxxxxxxxxxxxxxx' },
+    prog: [[[52, 'm7'], [52, 'm7'], [57, '7'], [57, '7']], [[50, 'M7'], [52, 'm7'], [55, 'M'], [57, '7']]], bassRh: 'x..x..x.x.x..x..', style: 'stab', stabRh: '..x...x...x.x...' },
+  { id: 'reggae', name: 'Soleil Lent — reggae one drop', sig: '4/4', bpm: 76, ex: 'n3', key: 55,
+    drums: { k: '........x.......', s: '........x.......', h: 'x.x.x.x.x.x.x.x.' },
+    prog: [[[55, 'M'], [55, 'M'], [48, 'M'], [50, 'M']], [[52, 'm'], [48, 'M'], [50, 'M'], [55, 'M']]], bassRh: 'x.....x.x...x...', style: 'stab', stabRh: '..x...x...x...x.' },
+  { id: 'afro', name: 'Savane — afro 6/8', sig: '6/8', bpm: 110, ex: 't3', key: 50,
+    drums: { k: 'x.....x.....', s: '......x.....', h: 'x.x.x.x.x.x.' }, bell: 'x.x.xx.x.x.x', dunun: true,
+    prog: [[[50, 'm'], [50, 'm'], [48, 'M'], [48, 'M']], [[53, 'M'], [48, 'M'], [50, 'm'], [50, 'm']]], bassRh: 'x.....x.x...', style: 'pad' },
+  { id: 'kuku', name: 'Grand Marché — ensemble Kuku', sig: '4/4', bpm: 110, ex: 't1', key: 57, trad: 't1',
+    drums: { k: '', s: '', h: '' }, prog: [[[57, 'm'], [57, 'm'], [55, 'M'], [57, 'm']]], bassRh: '', style: 'pluck' },
+  { id: 'ballade', name: 'Fin de Journée — ballade', sig: '4/4', bpm: 72, ex: 'n1', key: 48,
+    drums: { k: 'x.........x.....', s: '........x.......', h: 'x...x...x...x...' },
+    prog: [[[48, 'M'], [55, 'M'], [57, 'm'], [53, 'M']]], bassRh: 'x.......x.......', style: 'pad' },
+];
+// Structure : intro 4 mesures (rythme seul), A 8, B 8, break 1, A 8, B 8, final
+function songPlan(def) {
+  const P = [];
+  const sec = (name, bars, o = {}) => { for (let i = 0; i < bars; i++) P.push({ name, i, ...o }); };
+  sec('intro', 4, { noHarm: true }); sec('A', 8, { prog: 0 }); sec('B', 8, { prog: 1, lead: true }); sec('break', 1, { fill: true });
+  sec('A', 8, { prog: 0 }); sec('B', 8, { prog: 1, lead: true }); sec('fin', 1, { end: true });
+  return P;
+}
+function songBar(off, def, p, bi, tb, ctx) {
+  const { bar, steps, st, rnd } = ctx;
+      const t0 = tb, progs = def.prog[p.prog ?? 0] || def.prog[0], ch = progs[bi % progs.length], notes = chordNotes(ch);
+      if (p.end) { INSTR.kick(off, t0); INSTR.crash(off, t0); INSTR.bass(off, t0, midiF(ch[0] - 24)); if (!p.noHarm) INSTR.pad(off, t0, notes, bar * 1.5); return; }
+      if (p.fill) { for (let i = 0; i < steps; i++) if (i % 2 === 0 || i >= steps / 2) INSTR.snare(off, t0 + i * st); INSTR.kick(off, t0); return; }
+      if (p.i === 0 && p.name !== 'intro') INSTR.crash(off, t0);
+      for (let i = 0; i < steps; i++) {
+        const t = t0 + i * st;
+        if (def.drums.k[i] === 'x') INSTR.kick(off, t);
+        if (def.drums.s[i] === 'x') INSTR.snare(off, t);
+        if (def.drums.s[i] === 'g' && rnd() < .8) { const g0 = S.accBus; S.accBus = off.createGain(); S.accBus.gain.value = .25; S.accBus.connect(g0); INSTR.snare(off, t); S.accBus = g0; }
+        if (def.drums.h[i] === 'x') INSTR.hat(off, t, p.name === 'B' && i === steps - 2);
+        if (def.bell && def.bell[i] === 'x') INSTR.bell(off, t);
+        if (!p.noHarm && def.bassRh[i] === 'x') INSTR.bass(off, t, midiF(ch[0] - 24 + (i >= steps / 2 && rnd() < .3 ? 7 : 0)));
+        if (!p.noHarm && def.style === 'stab' && def.stabRh[i] === 'x') INSTR.stab(off, t, notes);
+        if (p.lead && def.style !== 'stab' && i % 4 === 2 && rnd() < .6) INSTR.pluck(off, t, notes[Math.floor(rnd() * notes.length)] + 12);
+      }
+      if (def.trad) {                                      // ensemble traditionnel : dunun + cloche + djembé d'accompagnement
+        const pat = DUNUN[def.trad], s8 = bar / 8;
+        for (const [inst, str] of Object.entries(pat)) [...str].forEach((c, i) => { if (c !== '.') INSTR[inst](off, t0 + i * s8); });
+        if (!p.noHarm) [...'B.TTS.TT'].forEach((c, i) => { if (c !== '.') INSTR[c === 'B' ? 'djBass' : c === 'S' ? 'djSlap' : 'djTone'](off, t0 + i * s8, human(.7)); });
+        if (p.lead) for (let i = 0; i < 8; i += 2) if (rnd() < .7) INSTR.pluck(off, t0 + i * s8, notes[Math.floor(rnd() * notes.length)] + 12);
+      }
+      if (!p.noHarm && def.style === 'pad') INSTR.pad(off, t0, notes, bar);
+}
+// Rendu par tranches de 2 mesures (sinon le temps de calcul explose avec la longueur), puis assemblage
+async function renderSong(def, onProgress) {
+  const sr = S.ctx.sampleRate, bd = 60 / def.bpm, beats = def.sig === '6/8' ? 6 : 4, bar = beats * bd, steps = def.sig === '6/8' ? 12 : 16, st = bar / steps;
+  const plan = songPlan(def), lead = .1, tail = 1.6, dur = lead + plan.length * bar + tail;
+  const L = Math.ceil(sr * dur), outL = new Float32Array(L), outR = new Float32Array(L);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const CH = 2, jobs = [], saved = { master: S.master, accBus: S.accBus, djBus: S.djBus };
+  for (let c0 = 0; c0 < plan.length; c0 += CH) {
+    const start = lead + c0 * bar, len = Math.min(CH, plan.length - c0) * bar + tail;
+    const off = new OfflineAudioContext(2, Math.ceil(sr * len), sr);
+    const bus = v => { const g = off.createGain(); g.gain.value = v; g.connect(off.destination); return g; };
+    S.master = bus(1); S.accBus = bus(.9); S.djBus = bus(.9);
+    try { for (let k = c0; k < Math.min(c0 + CH, plan.length); k++) songBar(off, def, plan[k], k, (k - c0) * bar, { bar, steps, st, rnd }); }
+    finally { Object.assign(S, saved); }
+    jobs.push({ off, o: Math.round(start * sr) });
+  }
+  let done = 0;                                            // rendu en parallèle (un fil audio par tranche)
+  await Promise.all(jobs.map(async j => {
+    const r = await j.off.startRendering(), a = r.getChannelData(0), b = r.getChannelData(1);
+    for (let i = 0; i < a.length && j.o + i < L; i++) { outL[j.o + i] += a[i]; outR[j.o + i] += b[i]; }
+    onProgress && onProgress(++done / jobs.length);
+  }));
+  let pk = 0; for (let i = 0; i < L; i++) pk = Math.max(pk, Math.abs(outL[i]), Math.abs(outR[i]));
+  if (pk > .9) { const k = .9 / pk; for (let i = 0; i < L; i++) { outL[i] *= k; outR[i] *= k; } }   // normalisation
+  const buf = S.ctx.createBuffer(2, L, sr); buf.copyToChannel(outL, 0); buf.copyToChannel(outR, 1);
+  return { buf, first: lead };
+}
+$('songLib').innerHTML = '<option value="">— Choisir un morceau —</option>' + SONGS.map(d => `<option value="${d.id}">${esc(d.name)} · ${d.bpm} BPM${d.sig === '6/8' ? ' (6/8)' : ''}</option>`).join('');
+$('btnSongLib').onclick = async () => {
+  const def = SONGS.find(d => d.id === $('songLib').value); if (!def) { songMsg('Choisis un morceau dans la liste.'); return; }
+  ensureCtx(); songMsg('⏳ Création du morceau…'); await new Promise(r => setTimeout(r, 20));
+  S.libCache = S.libCache || {};
+  const { buf, first } = S.libCache[def.id] || (S.libCache[def.id] = await renderSong(def, p => songMsg(`⏳ Création du morceau… ${Math.round(p * 100)} %`)));
+  S.song = buf; S.songBufs = { 1: buf }; S.songName = '★ ' + def.name; S.songBpm = def.bpm; S.songFirst = first;
+  S.songOn = true; campGo(def.ex); syncSongUI();
+  if (S.songSpeed !== 1) prepareSpeed(S.songSpeed);
+  const ex = EXERCISES.find(e => e.id === def.ex);
+  songMsg(`🎵 <b>${esc(def.name)}</b> · ${Math.floor(buf.duration / 60)} min ${String(Math.round(buf.duration % 60)).padStart(2, '0')} · intro 4 mesures, couplet, refrain, break, reprise<br>Exercice conseillé chargé : <b>${esc(ex ? ex.name : '')}</b>. Appuie sur ▶ JOUER.`);
+};

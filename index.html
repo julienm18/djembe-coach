@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -75,6 +75,9 @@
     </details>
     <details class="sec"><summary>🎧 Jouer sur un morceau</summary>
       <label class="row check"><input type="checkbox" id="songOn"> Jouer sur le morceau</label>
+      <label class="row">Morceaux de l’appli <select id="songLib"></select></label>
+      <button id="btnSongLib" class="wide">🎼 Charger ce morceau</button>
+      <p class="hint">Compositions originales créées par l’appli, libres de droits, calées au tempo exact. Ou charge ton propre fichier :</p>
       <input type="file" id="songFile" accept="audio/*" class="filein">
       <div id="songMsg" class="hint">Charge un fichier audio de ton appareil (MP3, M4A, WAV…). Il reste sur ton appareil, rien n’est envoyé.</div>
       <label class="row">Tempo du morceau <span><input type="number" id="songBpm" step="0.1" min="40" max="240" class="num"> BPM</span></label>
@@ -228,6 +231,6 @@
   <div class="dlg-actions"><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=32"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
