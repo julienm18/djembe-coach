@@ -47,7 +47,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  view: 'track', errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  view: 'track', clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -57,7 +57,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute, view:S.view }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -67,14 +67,44 @@ function ensureCtx() {
   S.master = ctx.createGain(); S.master.gain.value = S.vol; S.master.connect(ctx.destination);
   return ctx;
 }
-function click(time, level) {            // level : 2 = accent mesure, 1 = temps, 0 = subdivision
-  const ctx = S.ctx, o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.value = level === 2 ? 1760 : level === 1 ? 1100 : 800;
-  const peak = level === 2 ? 1 : level === 1 ? .6 : .3;
-  g.gain.setValueAtTime(0, time);
-  g.gain.linearRampToValueAtTime(peak, time + .001);
-  g.gain.exponentialRampToValueAtTime(.0001, time + .045);
-  o.connect(g).connect(S.master); o.start(time); o.stop(time + .06);
+// Sons de clic synthétisés (aucun fichier audio). level : 2 = accent mesure, 1 = temps, 0 = subdivision
+let noiseBuf = null;
+function noise(ctx) {
+  if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate * .5, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const n = ctx.createBufferSource(); n.buffer = noiseBuf; return n;
+}
+function env(ctx, time, peak, decay) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, time); g.gain.linearRampToValueAtTime(peak, time + .001);
+  g.gain.exponentialRampToValueAtTime(.0001, time + decay); g.connect(S.master); return g;
+}
+function osc(ctx, type, freq, time, dur, dest) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.connect(dest); o.start(time); o.stop(time + dur); return o; }
+const CLICKS = {
+  bip(ctx, t, l) { osc(ctx, 'sine', [800, 1100, 1760][l], t, .06, env(ctx, t, [.3, .6, 1][l], .045)); },
+  bois(ctx, t, l) {                                   // wood-block : sinus court + attaque bruitée filtrée
+    const g = env(ctx, t, [.35, .7, 1][l], .07);
+    osc(ctx, 'sine', [1250, 1500, 1900][l], t, .09, g);
+    const n = noise(ctx), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2500; f.Q.value = 4;
+    n.connect(f).connect(env(ctx, t, [.2, .35, .5][l], .012)); n.start(t); n.stop(t + .02);
+  },
+  cloche(ctx, t, l) {                                 // cowbell : deux carrés désaccordés passés dans un passe-bande
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.5;
+    f.connect(env(ctx, t, [.25, .45, .7][l], l === 2 ? .35 : .2));
+    const k = l === 2 ? 1.12 : 1; osc(ctx, 'square', 540 * k, t, .4, f); osc(ctx, 'square', 800 * k, t, .4, f);
+  },
+  charleston(ctx, t, l) {                             // hi-hat : bruit passe-haut, ouvert sur l'accent
+    const n = noise(ctx), f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+    n.connect(f).connect(env(ctx, t, [.35, .6, .9][l], l === 2 ? .25 : .05)); n.start(t); n.stop(t + .3);
+  },
+  clave(ctx, t, l) { osc(ctx, 'triangle', [2000, 2500, 3200][l], t, .05, env(ctx, t, [.4, .7, 1][l], .03)); },
+};
+function click(time, level) { (CLICKS[S.clickSound] || CLICKS.bip)(S.ctx, time, level); }
+
+// Voix pour le décompte (synthèse vocale du navigateur, déclenchée un peu en avance pour compenser sa latence)
+function speakCount(n) {
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(String(n)); u.lang = 'fr-FR'; u.rate = 1.6; u.volume = S.vol;
+  speechSynthesis.speak(u);
 }
 
 const beatsPerMeasure = () => S.sig === '6/8' ? 6 : 4;
@@ -98,6 +128,7 @@ function scheduler() {
   while (S.clickQ.length && S.clickQ[0].t < lim) {
     const c = S.clickQ.shift();
     if (c.t > ctx.currentTime - .02) click(c.t, c.lvl);    // on saute un clic déjà passé (onglet en arrière-plan)
+    if (c.say && S.voice) setTimeout(() => S.running && speakCount(c.say), Math.max(0, (c.t - ctx.currentTime - .12) * 1000));
   }
 }
 function scheduleMeasure(t0) {
@@ -112,7 +143,7 @@ function scheduleMeasure(t0) {
     const t = t0 + (b + s / S.sub) * bd;
     const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
     const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
-    if (!muted) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl });
+    if (!muted) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl, say: countIn && s === 0 ? b + 1 : 0 });
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
@@ -658,7 +689,7 @@ function renderExList() {
 }
 function syncUI() {
   $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
-  $('mute').value = S.mute; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
+  $('mute').value = S.mute; $('clickSound').value = S.clickSound; $('voice').checked = S.voice; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
   $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
   $('cool').value = S.cool; $('coolVal').textContent = S.cool;
@@ -679,6 +710,8 @@ $('subdiv').onchange = e => { S.sub = +e.target.value; };
 const setView = v => { S.view = v; syncUI(); saveSettings(); };
 $('vTrack').onclick = () => setView('track');
 $('vStaff').onclick = () => setView('staff');
+$('clickSound').onchange = e => { S.clickSound = e.target.value; saveSettings(); const c = ensureCtx(); click(c.currentTime + .05, 2); click(c.currentTime + .45, 1); };
+$('voice').onchange = e => { S.voice = e.target.checked; saveSettings(); if (S.voice) speakCount(1); };
 $('mute').onchange = e => { S.mute = e.target.value; saveSettings(); };
 $('accent').onchange = e => { S.accent = e.target.checked; saveSettings(); };
 $('vol').oninput = e => { S.vol = +e.target.value; if (S.master) S.master.gain.value = S.vol; saveSettings(); };
