@@ -99,7 +99,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -109,7 +109,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -199,9 +199,9 @@ function drumHit(ctx, t, bus, { f0, f1, dec, peak, noiseF, noiseQ = 1, noiseAmt 
 }
 Object.assign(INSTR, {
   // djembé (v = volume 0..1)
-  djBass(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 110, f1: 68, dec: .42, peak: .95 * (.25 + .75 * v), noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
-  djTone(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 380, f1: 330, dec: .2, peak: .55 * (.25 + .75 * v), noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
-  djSlap(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 520, f1: 450, dec: .07, peak: .35 * (.25 + .75 * v), noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
+  djBass(ctx, t, v = 1) { const P = instr().snd; if (P) return playProfile(ctx, t, v, P.bass || P.tone); drumHit(ctx, t, S.djBus, { vel: v, f0: 110, f1: 68, dec: .42, peak: .95 * (.25 + .75 * v), noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
+  djTone(ctx, t, v = 1) { const P = instr().snd; if (P) return playProfile(ctx, t, v, P.tone || P.tone); drumHit(ctx, t, S.djBus, { vel: v, f0: 380, f1: 330, dec: .2, peak: .55 * (.25 + .75 * v), noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
+  djSlap(ctx, t, v = 1) { const P = instr().snd; if (P) return playProfile(ctx, t, v, P.slap || P.tone); drumHit(ctx, t, S.djBus, { vel: v, f0: 520, f1: 450, dec: .07, peak: .35 * (.25 + .75 * v), noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
   // pieds : grosse caisse (pédale) et charleston fermé au pied (« chick »)
   footKick(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 140, f1: 52, dec: .32, peak: .8 * (.3 + .7 * v), noiseF: 3000, noiseQ: 1.5, noiseAmt: .25, noiseDec: .012 }); },
   footHat(ctx, t, v = 1) {
@@ -352,7 +352,7 @@ class Onset extends AudioWorkletProcessor {
     this.a=1-Math.exp(-2*Math.PI*200/sampleRate);
     this.dec=Math.exp(-1/(.01*sampleRate)); this.b=1-Math.exp(-1/(.03*sampleRate));
     this.env=0; this.avg=0; this.armed=true; this.lastPk=0; this.nearW=null; this.near=-9;
-    this.port.onmessage=e=>{ if(e.data.th!=null)this.th=e.data.th; if(e.data.cool!=null)this.cool=e.data.cool; };
+    this.port.onmessage=e=>{ if(e.data.th!=null)this.th=e.data.th; if(e.data.cool!=null)this.cool=e.data.cool; if(e.data.split)this.a=1-Math.exp(-2*Math.PI*e.data.split/sampleRate); };
   }
   process(inputs){
     const ch=inputs[0]&&inputs[0][0]; if(!ch) return true;
@@ -399,7 +399,7 @@ async function toggleMic() {
       if (ratio < .1 && !S.wiz) { diagAdd({ t: d.hit, pk: d.pk, ratio, kind: 'tone', res: 'clic métronome ignoré' }); return; }
       if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); diagAdd({ t: d.hit, pk: d.pk, ratio, res: 'assistant' }); return; }
       const kind = ratio >= S.bal ? 'bass' : 'tone';
-      $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? 'BASSE' : 'TONIQUE/CLAQUÉE'} (graves ${(ratio*100|0)} %)`;
+      $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? instr().low.toUpperCase() : instr().high.toUpperCase()} (graves ${(ratio*100|0)} %)`;
       const res = onHit(d.hit, S.ignorePitch ? null : kind, true, d.pk);
       diagAdd({ t: d.hit, pk: d.pk, ratio, kind, res });
     };
@@ -411,7 +411,7 @@ async function toggleMic() {
     alert('Micro indisponible : ' + err.message + '\nOuvre l’appli via http://localhost (voir README) et autorise le micro.');
   }
 }
-function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, cool: S.cool / 1000 }); }
+function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, cool: S.cool / 1000, split: instr().split }); }
 
 // ---------- Jugement des frappes ----------
 const WIN = .15;                         // fenêtre max de rattachement (s)
@@ -612,8 +612,8 @@ function learnPitch() {
   if (S.wiz || S.calib || !needMic('learnMsg')) return;
   const msg = $('learnMsg'), bass = [], tone = [], N = 4;
   const step = () => {
-    if (bass.length < N) msg.textContent = `🟣 Joue des BASSES : ${bass.length}/${N}`;
-    else if (tone.length < N) msg.textContent = `🔵 Joue des TONIQUES/CLAQUÉES : ${tone.length}/${N}`;
+    if (bass.length < N) msg.textContent = `🟣 Joue des sons graves (${instr().low}) : ${bass.length}/${N}`;
+    else if (tone.length < N) msg.textContent = `🔵 Joue des sons aigus (${instr().high}) : ${tone.length}/${N}`;
   };
   const finish = () => {
     S.wiz = null;
@@ -903,12 +903,12 @@ function draw() {
     g.font = '700 11px Oxanium,sans-serif'; g.textBaseline = 'middle';
     if (feet) {
       g.font = '700 10px Oxanium,sans-serif';
-      g.fillStyle = '#4db3ff'; g.fillText('MAINS · TONIQUE / CLAQUÉE', 10, yTone - 26);
+      g.fillStyle = '#4db3ff'; g.fillText('MAINS · ' + instr().high.toUpperCase(), 10, yTone - 26);
       g.fillStyle = '#35e0d0'; g.fillText(`PIED G · CHARLESTON (C / ←)${S.feetMode === 'score' ? '' : ' · guidé'}`, 10, yHhf - 26);
       g.fillStyle = '#ff9a3c'; g.fillText(`PIED D · GROSSE CAISSE (B / →)${S.feetMode === 'score' ? '' : ' · guidé'}`, 10, yKick - 26);
     } else {
-      g.fillStyle = '#4db3ff'; g.fillText('TONIQUE → CAISSE CLAIRE', 10, yTone - 46);
-      g.fillStyle = '#e05cff'; g.fillText('BASSE → GROSSE CAISSE', 10, yBass + 46);
+      g.fillStyle = '#4db3ff'; g.fillText(instr().high.toUpperCase() + ' → CAISSE CLAIRE', 10, yTone - 46);
+      g.fillStyle = '#e05cff'; g.fillText(instr().low.toUpperCase() + ' → GROSSE CAISSE', 10, yBass + 46);
     }
     for (const n of S.notes) if (n.grid && !n.muted) {
       const X = x(n.time); if (X < -20 || X > W + 20) continue;
@@ -1218,7 +1218,7 @@ $('dashClose').onclick = () => $('dlgDash').close();
 $('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
 
 // Pads tactiles & clavier (entraînement sans micro, ou test)
-const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, human(.85)); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
+const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' && !instr().single ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, human(.85)); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
 const padDown = kind => e => { e.preventDefault(); tap(kind); };
 $('padTone').addEventListener('pointerdown', padDown('tone'));
 $('padBass').addEventListener('pointerdown', padDown('bass'));
@@ -1531,4 +1531,46 @@ function syncFeet() { $('feetPads').hidden = !S.ex.feet; $('feetPads').classList
 $('feetMode').onchange = e => { S.feetMode = e.target.value; saveSettings(); syncFeet(); };
 const _syncUI = syncUI; syncUI = function () { _syncUI(); syncFeet(); };
 syncFeet();
+
+// ---------- Instruments : même méthode (grave / aigu), sons, noms et réglage de détection propres ----------
+const INSTRUMENTS = {
+  djembe:   { name: 'Djembé', low: 'Basse', high: 'Tonique / Claquée', split: 200 },
+  cajon:    { name: 'Cajón', low: 'Basse (centre)', high: 'Claquée (bord)', split: 180,
+    snd: { bass: { f0: 130, f1: 72, dec: .26, peak: .9, noiseF: 450, noiseAmt: .9, noiseDec: .04 },
+           tone: { f0: 420, f1: 380, dec: .06, peak: .3, noiseF: 3200, noiseQ: .7, noiseAmt: 2.6, noiseDec: .13 } } },          // timbre du bord : bruit = cordes de snare
+  darbouka: { name: 'Darbouka', low: 'Doum', high: 'Tek / Ka', split: 260,
+    snd: { bass: { f0: 170, f1: 95, dec: .5, peak: .85, noiseF: 600, noiseAmt: .3, noiseDec: .02, partials: [[1.5, .25, .3]] },
+           tone: { f0: 950, f1: 880, dec: .06, peak: .35, noiseF: 5500, noiseQ: 1.2, noiseAmt: 1.8, noiseDec: .035, partials: [[1.7, .3, .04]] } } },
+  congas:   { name: 'Congas', low: 'Basse (paume)', high: 'Ouvert / Claqué', split: 220,
+    snd: { bass: { f0: 120, f1: 82, dec: .22, peak: .85, noiseF: 350, noiseAmt: .5, noiseDec: .03 },
+           tone: { f0: 280, f1: 255, dec: .38, peak: .6, noiseF: 1400, noiseAmt: .5, noiseDec: .02, partials: [[1.52, .4, .25], [2.3, .15, .12]] },
+           slap: { f0: 600, f1: 520, dec: .06, peak: .3, noiseF: 2800, noiseQ: .9, noiseAmt: 2.2, noiseDec: .06 } } },
+  pad:      { name: 'Pad d’entraînement', low: 'Frappe', high: 'Frappe', split: 200, single: true,
+    snd: { tone: { f0: 900, f1: 700, dec: .03, peak: .3, noiseF: 2400, noiseQ: .8, noiseAmt: 1.6, noiseDec: .025 } } },
+  drums:    { name: 'Batterie (kit)', low: 'Grosse caisse', high: 'Caisse claire / Charleston', split: 150,
+    snd: { bass: { f0: 140, f1: 50, dec: .35, peak: .95, noiseF: 3000, noiseQ: 1.5, noiseAmt: .25, noiseDec: .012 },
+           tone: { f0: 200, f1: 185, dec: .12, peak: .4, noiseF: 1900, noiseQ: .7, noiseAmt: 2.4, noiseDec: .17 } } },
+};
+function instr() { return INSTRUMENTS[S.instrument] || INSTRUMENTS.djembe; }
+function playProfile(ctx, t, v, P) { drumHit(ctx, t, S.djBus, { ...P, vel: v, peak: P.peak * (.25 + .75 * v) }); }
+function applyInstrument() {
+  const I = instr();
+  $('padTone').firstChild.textContent = I.single ? 'FRAPPE' : I.high.split(' ')[0].toUpperCase();
+  $('padBass').firstChild.textContent = I.single ? 'FRAPPE' : I.low.split(' ')[0].toUpperCase();
+  $('instrument').value = S.instrument;
+  $('instrHint').innerHTML = I.single ? 'Un seul son : la hauteur est ignorée, seul le placement est noté.'
+    : `Son grave = <b>${esc(I.low)}</b> (→ grosse caisse) · son aigu = <b>${esc(I.high)}</b> (→ caisse claire). Dans les exercices, « Basse » = grave et « Tonique » = aigu.`;
+  sendDetector();
+}
+$('instrument').onchange = e => {
+  S.balBy = S.balBy || {}; S.balBy[S.instrument] = S.bal;
+  S.instrument = e.target.value;
+  const I = instr();
+  S.bal = S.balBy[S.instrument] ?? .55; $('bal').value = S.bal; $('balVal').textContent = S.bal.toFixed(2);
+  if (I.single) S.ignorePitch = true; else if (S.ignoreBy?.[S.instrument] == null) S.ignorePitch = false;
+  $('ignorePitch').checked = S.ignorePitch;
+  saveSettings(); applyInstrument();
+  $('learnMsg').textContent = I.single ? '' : `Nouvel instrument : relance « Apprendre » pour régler la séparation ${I.low} / ${I.high}.`;
+};
+applyInstrument();
 
