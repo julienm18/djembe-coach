@@ -78,3 +78,11 @@ th{color:var(--mut);font-weight:500}
 .views button{flex:1;padding:10px;font-weight:600}
 .views button.sel{border-color:var(--acc);background:#2e2412;color:var(--acc)}
 .exgroup{font-size:.75rem;color:var(--acc);margin:8px 0 0;font-weight:600}
+/* Progrès */
+#dlgDash{width:min(680px,94vw);max-height:90vh}
+#dlgDash h4{margin:16px 0 6px;color:var(--mut);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.goalwrap{height:12px;background:#10141a;border-radius:6px;overflow:hidden;margin-top:10px}
+#goalBar{height:100%;width:0;background:var(--ok);border-radius:6px}
+.goal{font-size:.8rem;color:var(--mut)}.goal input{width:52px;font:inherit;font-size:16px;background:#232a35;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px;text-align:center}
+.chart{background:#10141a;border-radius:10px;padding:6px;overflow:hidden}.chart svg{display:block;max-width:100%}
+#dashEx{max-width:60%}

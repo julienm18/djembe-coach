@@ -92,6 +92,17 @@
 
 <dialog id="dlgDash">
   <h3>📊 Tableau de bord</h3>
+  <div class="sum-kpi">
+    <div><b id="kStreak">0</b><span>série en cours</span></div>
+    <div><b id="kDays">0</b><span>jours joués</span></div>
+    <div><b id="kTotal">0</b><span>au total</span></div>
+    <div><label class="goal">Objectif <input type="number" id="goalIn" min="1" max="120"> min/j</label></div>
+  </div>
+  <div class="goalwrap"><div id="goalBar"></div></div><div id="goalTxt" class="hint"></div>
+  <label class="row">Courbes pour <select id="dashEx"></select></label>
+  <h4>Précision moyenne par jour</h4><div id="chartAcc" class="chart"></div>
+  <h4>Tempo maximum joué par jour</h4><div id="chartBpm" class="chart"></div>
+  <h4>Records par exercice</h4>
   <table><thead><tr><th>Exercice</th><th>Meilleur score</th><th>BPM max (≥88 %)</th><th>Séances</th></tr></thead><tbody id="dashBody"></tbody></table>
   <div class="dlg-actions"><button id="dashReset" class="ghost">Réinitialiser</button><button id="dashClose" class="big primary">Fermer</button></div>
 </dialog>

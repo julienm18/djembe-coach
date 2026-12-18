@@ -270,7 +270,18 @@ function stop() {
   recordSession();
   showSummary();
 }
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function recordSession() {
+  const min = (Date.now() - S.t0) / 60000;
+  if (S.sessionScores.length >= 1 || min >= .5) {             // journal de toutes les séances (minutes du jour)
+    const L = S.log || [];
+    store.sessions = (store.sessions || []).concat([{
+      d: localDay(), ex: S.ex.id, min: +min.toFixed(2),
+      acc: L.length >= 4 ? Math.round(L.reduce((a, n) => a + n.score, 0) / L.length) : null,
+      bpm: L.length ? Math.max(...L.map(n => n.bpm)) : S.bpm,
+    }]).slice(-1000);
+    saveStore();
+  }
   if (S.sessionScores.length < 4 || S.ex.id === 'free') return;
   const avg = S.sessionScores.reduce((a, b) => a + b, 0) / S.sessionScores.length;
   const h = store.history = store.history || {};
@@ -691,16 +702,59 @@ $('btnFull').onclick = () => {
 document.addEventListener('fullscreenchange', () => setTimeout(resize, 50));
 
 // Tableau de bord
+// Courbes de progrès : une valeur par jour (précision moyenne, BPM max)
+function lineChart(el, pts, { unit, color, min, max }) {
+  const W = el.clientWidth || 560, H = 150, P = { l: 34, r: 10, t: 10, b: 22 };
+  if (pts.length < 2) { el.innerHTML = `<p class="hint">Joue au moins 2 jours pour voir la courbe.</p>`; return; }
+  const lo = min ?? Math.min(...pts.map(p => p.v)) - 5, hi = max ?? Math.max(...pts.map(p => p.v)) + 5;
+  const X = i => P.l + i / (pts.length - 1) * (W - P.l - P.r), Y = v => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+  const ticks = [lo, (lo + hi) / 2, hi].map(v => Math.round(v));
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+  const short = d => d.slice(8) + '/' + d.slice(5, 7);
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+    ${ticks.map(t => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#ffffff14"/><text x="${P.l - 6}" y="${Y(t) + 4}" text-anchor="end" fill="#8b95a3" font-size="11">${t}</text>`).join('')}
+    <path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
+    ${pts.map((p, i) => `<g><circle cx="${X(i)}" cy="${Y(p.v)}" r="4" fill="${color}" stroke="#171b22" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(p.v)}" r="12" fill="transparent"><title>${short(p.d)} : ${p.v} ${unit}</title></circle></g>`).join('')}
+    <text x="${P.l}" y="${H - 5}" fill="#8b95a3" font-size="11">${short(pts[0].d)}</text>
+    <text x="${W - P.r}" y="${H - 5}" fill="#8b95a3" font-size="11" text-anchor="end">${short(pts[pts.length - 1].d)}</text>
+    <text x="${X(pts.length - 1)}" y="${Y(pts[pts.length - 1].v) - 9}" fill="#e7ebf0" font-size="12" font-weight="700" text-anchor="end">${pts[pts.length - 1].v} ${unit}</text>
+  </svg>`;
+}
+function renderProgress() {
+  const all = store.sessions || [], f = $('dashEx').value;
+  const goal = store.goal || 10, today = localDay();
+  const todayMin = all.filter(s => s.d === today).reduce((a, s) => a + s.min, 0);
+  const days = new Set(all.map(s => s.d));
+  let streak = 0; const d = new Date(); if (!days.has(today)) d.setDate(d.getDate() - 1);
+  while (days.has(localDay(d))) { streak++; d.setDate(d.getDate() - 1); }
+  $('goalBar').style.width = Math.min(100, todayMin / goal * 100) + '%';
+  $('goalTxt').textContent = `${Math.round(todayMin)} / ${goal} min aujourd’hui${todayMin >= goal ? ' ✔' : ''}`;
+  $('kStreak').textContent = streak + (streak > 1 ? ' jours' : ' jour');
+  $('kDays').textContent = days.size;
+  $('kTotal').textContent = Math.round(all.reduce((a, s) => a + s.min, 0)) + ' min';
+  const sel = all.filter(s => (f === 'all' ? s.ex !== 'free' : s.ex === f));
+  const byDay = [...new Set(sel.map(s => s.d))].sort().slice(-30);
+  const accPts = byDay.map(dd => { const g = sel.filter(s => s.d === dd && s.acc != null); return g.length ? { d: dd, v: Math.round(g.reduce((a, s) => a + s.acc, 0) / g.length) } : null; }).filter(Boolean);
+  const bpmPts = byDay.map(dd => ({ d: dd, v: Math.max(...sel.filter(s => s.d === dd).map(s => s.bpm)) }));
+  lineChart($('chartAcc'), accPts, { unit: '%', color: '#3ddc84', min: 0, max: 100 });
+  lineChart($('chartBpm'), bpmPts, { unit: 'BPM', color: '#ffb347' });
+}
+
 $('btnDash').onclick = () => {
   const h = store.history || {};
+  if (!$('dashEx').options.length) $('dashEx').innerHTML = '<option value="all">Tous les exercices</option>' + EXERCISES.filter(e => e.id !== 'free').map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+  $('goalIn').value = store.goal || 10;
   $('dashBody').innerHTML = EXERCISES.filter(e => e.id !== 'free').map(e => {
     const r = h[e.id];
     return `<tr><td>${e.name}</td><td>${r ? r.best + ' %' : '—'}</td><td>${r && r.maxBpm ? r.maxBpm : '—'}</td><td>${r ? r.sessions : 0}</td></tr>`;
   }).join('');
   $('dlgDash').showModal();
+  renderProgress();
 };
+$('dashEx').onchange = renderProgress;
+$('goalIn').onchange = e => { store.goal = Math.max(1, Math.min(120, +e.target.value || 10)); saveStore(); renderProgress(); };
 $('dashClose').onclick = () => $('dlgDash').close();
-$('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; saveStore(); $('btnDash').onclick(); } };
+$('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
 
 // Pads tactiles & clavier (entraînement sans micro, ou test)
 const tap = kind => { ensureCtx(); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
