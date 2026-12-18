@@ -38,6 +38,21 @@ const EXERCISES = [
     notes: [0,1,2,3].flatMap(b => [{ t: b, type: b % 2 ? 'tone' : 'bass', hand: 'D' }, { t: b + 2/3, type: 'tone', hand: 'G' }]) },
   { id: 'a13', group: 'Avancé', name: 'Niv. 13 — Tempo qui accélère', desc: 'Groove Poum-Tchak, +1 BPM à chaque mesure jusqu’à 120', sig: '4/4', sub: 1, accel: { step: 1, max: 120 },
     notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}] },
+  // --- Rudiments : les gammes du batteur, joués en toniques (= caisse claire). Accents (›) et flams.
+  ...(() => {
+    const R = 'Rudiments';
+    // stick : suite de D/G ; acc : indices accentués ; step : durée d'une note en temps
+    const mk = (id, name, desc, stick, step, sig = '4/4', acc = null, extra = {}) => ({ id, group: R, name, desc, sig, sub: sig === '6/8' ? 1 : Math.round(1 / step),
+      notes: [...stick].map((h, i) => ({ t: +(i * step).toFixed(3), type: 'tone', hand: h, kit: ['sn'], v: acc ? (acc.includes(i) ? 1 : .6) : .8, ...(extra.flam ? { grace: h === 'D' ? 'G' : 'D' } : {}) })) });
+    return [
+      mk('r1', 'Rud. 1 — Coups simples', 'Single stroke : D G D G en doubles croches, volume égal partout', 'DGDGDGDGDGDGDGDG', .25),
+      mk('r2', 'Rud. 2 — Double coup', 'Double stroke : D D G G, le 2e coup aussi fort que le 1er', 'DDGGDDGGDDGGDDGG', .25),
+      mk('r3', 'Rud. 3 — Paradiddle', 'D G D D · G D G G, accent sur le 1er de chaque groupe : la main change de côté toute seule', 'DGDDGDGGDGDDGDGG', .25, '4/4', [0, 4, 8, 12]),
+      mk('r4', 'Rud. 4 — Accents sur les temps', 'Coups simples, accent sur chaque temps, notes de passage douces : la base des notes fantômes', 'DGDGDGDGDGDGDGDG', .25, '4/4', [0, 4, 8, 12]),
+      mk('r5', 'Rud. 5 — Paradiddle-diddle (6/8)', 'D G D D G G en ternaire, accent sur 1 et 4', 'DGDDGGDGDDGG', .5, '6/8', [0, 6]),
+      mk('r6', 'Rud. 6 — Flam', 'Petite note d’appui juste avant la note principale (non notée) : flam droit, flam gauche, sur les temps', 'DGDG', 1, '4/4', null, { flam: true }),
+    ];
+  })(),
   // --- 4 membres : mains sur le djembé (tonique = charleston, claquée = caisse claire) + pieds (grosse caisse, charleston au pied)
   ...(() => {
     const HH = (t, h = 'D') => ({ t, type: 'tone', hand: h, kit: ['hh'] }), HS = t => ({ t, type: 'tone', hand: 'D+G', kit: ['hh', 'sn'] });
@@ -309,10 +324,11 @@ function scheduleMeasure(t0) {
   const pat = currentPattern(idx);
   if (!countIn) pat.forEach((p, i) => {
     const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit, v: noteVel(p) };
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit, v: noteVel(p), grace: p.grace };
     m.notes.push(n); S.notes.push(n);
     const gv = muted ? 0 : guideGain(idx);
     if (gv > 0) S.clickQ.push({ t: n.time, inst: djInst(p), f: gv * human(n.v) });
+    if (gv > 0 && p.grace) S.clickQ.push({ t: n.time - .03, inst: 'djTone', f: gv * .35 });
   });
   S.clickQ.sort((a, b) => a.t - b.t);
   if (!countIn && S.ex.feet) for (const p of S.ex.feet) {           // pieds : notés (pédales / touches) ou guidés (joués par l'appli)
@@ -803,12 +819,19 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
       g.fillText(n.hand, X, y0 + sp * 7.8); g.textAlign = 'left';
       continue;
     }
+    if (n.grace) {                                            // flam : petite note d'appui barrée
+      const gx = X - sp * 1.3, gy = yTone; g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 1.2;
+      g.save(); g.translate(gx, gy); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, sp * .38, sp * .26, 0, 0, 7); g.fill(); g.restore();
+      g.beginPath(); g.moveTo(gx + sp * .35, gy); g.lineTo(gx + sp * .35, gy - sp * 2); g.moveTo(gx - sp * .1, gy - sp * .9); g.lineTo(gx + sp * .8, gy - sp * 1.6); g.stroke();
+    }
     g.strokeStyle = n.result ? n.result.color : ink;
     // hampe vers le haut, depuis la tête la plus basse
     g.lineWidth = 1.6; g.beginPath(); g.moveTo(X + sp * .55, y - sp * .15); g.lineTo(X + sp * .55, stemTop); g.stroke();
     // main sous la portée
     g.fillStyle = n.hand === 'D' ? '#ffb347' : n.hand === 'G' ? '#8b95a3' : '#3ddc84'; g.font = '700 12px -apple-system,sans-serif'; g.textAlign = 'center';
-    g.fillText(n.hand, X, y0 + sp * 6.2); g.textAlign = 'left';
+    g.fillText(n.hand, X, y0 + sp * 6.2);
+    if (n.v >= .95 && S.ex.group === 'Rudiments') { g.fillStyle = '#ffdf8e'; g.font = `800 ${sp}px Georgia,serif`; g.fillText('>', X, stemTop - sp * .9); }
+    g.textAlign = 'left';
     const k = n.measure + ':' + (n.sig === '6/8' ? Math.floor(n.pos / 3) : Math.floor(n.pos));
     if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n);
   }
@@ -915,6 +938,7 @@ function draw() {
         g.fillStyle = n.result.color; g.beginPath(); g.arc(X, y, r * (1 + (n.result.miss ? 0 : age * .8)), 0, 7); g.fill(); g.globalAlpha = 1; continue;
       }
       const near = Math.max(0, 1 - Math.abs(X - hitX) / 120);
+      if (n.grace) { g.fillStyle = base + 'aa'; g.beginPath(); g.arc(X - r - 9, y - 8, 8, 0, 7); g.fill(); g.fillStyle = '#05060d'; g.font = '800 9px Oxanium,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n.grace, X - r - 9, y - 7); }
       if (n.type === 'any') { g.strokeStyle = '#ffffff1a'; g.lineWidth = 1; g.beginPath(); g.moveTo(X, yTone); g.lineTo(X, yBass); g.stroke(); }
       const gr = g.createRadialGradient(X - r * .3, y - r * .3, 2, X, y, r + 3);
       gr.addColorStop(0, '#fff'); gr.addColorStop(.35, base); gr.addColorStop(1, base + '88');
