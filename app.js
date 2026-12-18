@@ -38,6 +38,21 @@ const EXERCISES = [
     notes: [0,1,2,3].flatMap(b => [{ t: b, type: b % 2 ? 'tone' : 'bass', hand: 'D' }, { t: b + 2/3, type: 'tone', hand: 'G' }]) },
   { id: 'a13', group: 'Avancé', name: 'Niv. 13 — Tempo qui accélère', desc: 'Groove Poum-Tchak, +1 BPM à chaque mesure jusqu’à 120', sig: '4/4', sub: 1, accel: { step: 1, max: 120 },
     notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}] },
+  // --- Rythmes traditionnels (accompagnements djembé simplifiés pour un seul djembé ;
+  //     les versions varient selon les régions et les enseignants).
+  // Codage : B = basse (grosse caisse), T = tonique (charleston), S = claquée (caisse claire).
+  ...[
+    { id: 't1', name: 'Kuku', desc: 'Guinée, rythme de fête · B·TT S·TT · grosse caisse, charleston, caisse claire', sig: '4/4', sub: 2,
+      p: 'B.TTS.TT', unit: .5 },
+    { id: 't2', name: 'Djole', desc: 'Sierra Leone/Guinée, danse des masques · S·SS TT·· · la claquée devient la caisse claire', sig: '4/4', sub: 2,
+      p: 'S.SSTT..', unit: .5 },
+    { id: 't3', name: 'Soli (ternaire)', desc: 'Guinée, rythme d’initiation · BTT STT en 6/8 · groove ternaire de batterie', sig: '6/8', sub: 1,
+      p: 'BTTSTT', unit: 1 },
+    { id: 't4', name: 'Kassa', desc: 'Guinée, rythme des travaux des champs · B·TT B·SS · basse sur 1 et 3 comme un groove rock', sig: '4/4', sub: 2,
+      p: 'B.TTB.SS', unit: .5 },
+  ].map(r => ({ id: r.id, group: 'Rythmes traditionnels', name: 'Trad. — ' + r.name, desc: r.desc + ' (version simplifiée)', sig: r.sig, sub: r.sub,
+    notes: [...r.p].map((c, i) => c === '.' ? null : {
+      t: i * r.unit, type: c === 'B' ? 'bass' : 'tone', hand: i % 2 ? 'G' : 'D', kit: [c === 'B' ? 'bd' : c === 'S' ? 'sn' : 'hh'] }).filter(Boolean) })),
   { id: 'free', group: 'Libre', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
 ];
 
