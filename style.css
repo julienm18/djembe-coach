@@ -250,3 +250,9 @@ th{color:var(--mut);font-weight:500}
 /* Bouton Écouter */
 .transport button.listen{background:linear-gradient(#0f3a3a,#0a2226);border-color:var(--cyan);color:#7ff5ea}
 @media (max-width:640px){ .transport{gap:6px} .transport button.big{font-size:.95rem;padding:14px 6px} }
+
+/* Pads des pieds */
+.pad.hhf{background:linear-gradient(#0f3a36,#0a2422);border-color:#35e0d0;color:#35e0d0}
+.pad.kick{background:linear-gradient(#4a2a0f,#2a1808);border-color:#ff9a3c;color:#ff9a3c}
+.pads.feet .pad{height:64px}
+.pads[hidden]{display:none}

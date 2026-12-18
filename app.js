@@ -38,6 +38,27 @@ const EXERCISES = [
     notes: [0,1,2,3].flatMap(b => [{ t: b, type: b % 2 ? 'tone' : 'bass', hand: 'D' }, { t: b + 2/3, type: 'tone', hand: 'G' }]) },
   { id: 'a13', group: 'Avancé', name: 'Niv. 13 — Tempo qui accélère', desc: 'Groove Poum-Tchak, +1 BPM à chaque mesure jusqu’à 120', sig: '4/4', sub: 1, accel: { step: 1, max: 120 },
     notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}] },
+  // --- 4 membres : mains sur le djembé (tonique = charleston, claquée = caisse claire) + pieds (grosse caisse, charleston au pied)
+  ...(() => {
+    const HH = (t, h = 'D') => ({ t, type: 'tone', hand: h, kit: ['hh'] }), HS = t => ({ t, type: 'tone', hand: 'D+G', kit: ['hh', 'sn'] });
+    const K = t => ({ t, type: 'kick' }), P = t => ({ t, type: 'hhf' });
+    const eighths = (snare = []) => [0, .5, 1, 1.5, 2, 2.5, 3, 3.5].map(t => snare.includes(t) ? HS(t) : HH(t));
+    const G4 = '4 membres (mains + pieds)';
+    return [
+      { id: 'f1', group: G4, name: '4M 1 — Pied droit sur les temps', desc: 'Grosse caisse au pied sur 1-2-3-4, toniques main droite sur les temps', sig: '4/4', sub: 1,
+        notes: [0, 1, 2, 3].map(t => HH(t)), feet: [0, 1, 2, 3].map(K) },
+      { id: 'f2', group: G4, name: '4M 2 — Charleston au pied', desc: 'Pied gauche sur 2 et 4, mains en croches D/G', sig: '4/4', sub: 2,
+        notes: [0, .5, 1, 1.5, 2, 2.5, 3, 3.5].map((t, i) => HH(t, i % 2 ? 'G' : 'D')), feet: [1, 3].map(P) },
+      { id: 'f3', group: G4, name: '4M 3 — Le pas de base', desc: 'Grosse caisse 1 et 3, charleston pied 2 et 4, main droite en croches', sig: '4/4', sub: 2,
+        notes: eighths(), feet: [K(0), P(1), K(2), P(3)] },
+      { id: 'f4', group: G4, name: '4M 4 — Groove rock complet', desc: 'Croches D + claquée G sur 2 et 4, grosse caisse 1, 3, 3&, charleston pied 2 et 4', sig: '4/4', sub: 2,
+        notes: eighths([1, 3]), feet: [K(0), P(1), K(2), K(2.5), P(3)] },
+      { id: 'f5', group: G4, name: '4M 5 — Grosse caisse syncopée', desc: 'Même groove, grosse caisse sur 1, 2&, 3 et 4& : les pieds deviennent indépendants', sig: '4/4', sub: 2,
+        notes: eighths([1, 3]), feet: [K(0), P(1), K(1.5), K(2), P(3), K(3.5)] },
+      { id: 'f6', group: G4, name: '4M 6 — Ternaire 6/8', desc: 'Croches D, claquée sur 4, grosse caisse sur 1, charleston pied sur 4', sig: '6/8', sub: 1,
+        notes: [0, 1, 2, 3, 4, 5].map(t => t === 3 ? HS(t) : HH(t)), feet: [K(0), P(3)] },
+    ];
+  })(),
   // --- Rythmes traditionnels (accompagnements djembé simplifiés pour un seul djembé ;
   //     les versions varient selon les régions et les enseignants).
   // Codage : B = basse (grosse caisse), T = tonique (charleston), S = claquée (caisse claire).
@@ -63,7 +84,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -73,7 +94,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -166,6 +187,12 @@ Object.assign(INSTR, {
   djBass(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 110, f1: 68, dec: .42, peak: .95 * (.25 + .75 * v), noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
   djTone(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 380, f1: 330, dec: .2, peak: .55 * (.25 + .75 * v), noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
   djSlap(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 520, f1: 450, dec: .07, peak: .35 * (.25 + .75 * v), noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
+  // pieds : grosse caisse (pédale) et charleston fermé au pied (« chick »)
+  footKick(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 140, f1: 52, dec: .32, peak: .8 * (.3 + .7 * v), noiseF: 3000, noiseQ: 1.5, noiseAmt: .25, noiseDec: .012 }); },
+  footHat(ctx, t, v = 1) {
+    const n = noise(ctx), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 1.8;
+    g.gain.setValueAtTime(.32 * (.3 + .7 * v), t); g.gain.exponentialRampToValueAtTime(.0001, t + .045); n.connect(f).connect(g).connect(S.djBus); n.start(t); n.stop(t + .06);
+  },
   // ensemble traditionnel (sur le bus d'accompagnement)
   dundun(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 95, f1: 55, dec: .5, peak: .9, noiseF: 200, noiseAmt: .4, noiseDec: .04 }); },
   sangban(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 130, f1: 88, dec: .38, peak: .7, noiseF: 300, noiseAmt: .35, noiseDec: .03 }); },
@@ -288,6 +315,13 @@ function scheduleMeasure(t0) {
     if (gv > 0) S.clickQ.push({ t: n.time, inst: djInst(p), f: gv * human(n.v) });
   });
   S.clickQ.sort((a, b) => a.t - b.t);
+  if (!countIn && S.ex.feet) for (const p of S.ex.feet) {           // pieds : notés (pédales / touches) ou guidés (joués par l'appli)
+    const n = { time: t0 + p.t * bd, type: p.type, foot: true, hand: p.type === 'kick' ? 'PD' : 'PG', measure: idx, result: null, pos: p.t, muted, dur: 1, sig: S.sig, kit: [p.type === 'kick' ? 'bd' : 'hf'], v: p.t === 0 ? 1 : .8 };
+    S.notes.push(n);
+    if (S.feetMode === 'score') m.notes.push(n);
+    else if (!muted && (!S.micOn || S.guideMic)) S.clickQ.push({ t: n.time, inst: p.type === 'kick' ? 'footKick' : 'footHat', f: human(.75) });
+  }
+  S.clickQ.sort((a, b) => a.t - b.t);
   S.measures.push(m);
   S.nextMeasureTime = m.end;
 }
@@ -373,8 +407,11 @@ function onHit(rawTime, kind, fromMic, pk) {
   if (S.calib) { calibHit(t); return 'calibration'; }
   if (!S.running) return 'hors exercice';
   let best = null, bd = 1e9;
+  const isFoot = kind === 'kick' || kind === 'hhf';
   for (const n of S.notes) {
     if (n.grid || n.result) continue;
+    if (!!n.foot !== isFoot || (isFoot && n.type !== kind)) continue;
+    if (n.foot && S.feetMode !== 'score') continue;
     const d = Math.abs(t - n.time);
     if (d < bd) { bd = d; best = n; }
   }
@@ -624,7 +661,7 @@ function showSummary() {
 
   // Mains
   const hand = h => { const g = L.filter(n => n.hand === h); return { acc: mean(g.map(n => n.score)), err: mean(g.filter(n => !n.miss).map(n => n.err)), n: g.length }; };
-  const D = hand('D'), G = hand('G');
+  const D = hand('D'), G = hand('G'), PD = hand('PD'), PG = hand('PG');
   const grp = f => { const g = L.filter(f), e = g.filter(n => !n.miss).map(n => n.err); return { acc: mean(g.map(n => n.score)), err: mean(e), sd: sd(e), n: g.length }; };
   const withC = grp(n => !n.muted), noC = grp(n => n.muted);
   const wrong = L.filter(n => n.wrong).length;
@@ -676,6 +713,8 @@ function showSummary() {
     <table><tbody><tr><td>Régularité</td><td>${regTxt} · ±${reg.toFixed(1)} dB</td></tr><tr><td>Accents</td><td>${accTxt}</td></tr><tr><td>Main D / G</td><td>${handTxt}</td></tr></tbody></table>
     <p class="hint">Mesure relative au micro : garde-le à la même place pendant la séance.</p>`;
   }
+  if (PD.n >= 4 && D.n >= 4 && PD.acc < D.acc - 12) tips.push(`Ton <b>pied droit</b> est moins précis que tes mains (${PD.acc.toFixed(0)} % contre ${D.acc.toFixed(0)} %) : joue les pieds seuls quelques mesures, en comptant à voix haute.`);
+  if (PG.n >= 4 && PG.acc < 70) tips.push(`<b>Charleston au pied</b> à ${PG.acc.toFixed(0)} % : pose le talon et frappe avec la pointe, sans lever toute la jambe.`);
   if (acc >= 88 && !tips.length) tips.push('Excellente séance ! Monte de 5 BPM ou passe au niveau suivant.');
   if (!tips.length) tips.push('Bonne base : rejoue cet exercice pour enchaîner 8 mesures à ≥ 88 %.');
 
@@ -703,6 +742,8 @@ function showSummary() {
     <table><tbody>
       <tr><td>Droite (D)</td><td>${D.n ? D.acc.toFixed(0) + ' %' : '—'}</td><td>${D.n ? fmtMs(D.err) : '—'}</td></tr>
       <tr><td>Gauche (G)</td><td>${G.n ? G.acc.toFixed(0) + ' %' : '—'}</td><td>${G.n ? fmtMs(G.err) : '—'}</td></tr>
+      ${PD.n ? `<tr><td>Pied droit (grosse caisse)</td><td>${PD.acc.toFixed(0)} %</td><td>${fmtMs(PD.err)}</td></tr>` : ''}
+      ${PG.n ? `<tr><td>Pied gauche (charleston)</td><td>${PG.acc.toFixed(0)} %</td><td>${fmtMs(PG.err)}</td></tr>` : ''}
     </tbody></table>${forceHtml}`;
   $('dlgSum').showModal();
 }
@@ -737,6 +778,7 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
   g.fillStyle = '#c9d1db'; g.fillText('Charleston ✕', BOX - 6, yAny);
   g.fillStyle = '#4dabf7'; g.fillText('Caisse claire', BOX - 6, yTone);
   g.fillStyle = '#da77f2'; g.fillText('Grosse caisse', BOX - 6, yBass);
+  if (S.ex.feet) { g.fillStyle = '#35e0d0'; g.fillText('Charleston pied ✕', BOX - 6, y0 + sp * 5); }
   g.textAlign = 'left';
 
   // notes visibles, groupées pour les ligatures
@@ -746,13 +788,20 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
   for (const n of vis) {
     const X = x(n.time);
     const kit = n.kit || [n.type === 'bass' ? 'bd' : n.type === 'tone' ? 'sn' : 'hh'];
-    const KY = { hh: yAny, sn: yTone, tom: (yTone + yBass) / 2, bd: yBass }, KC = { hh: ink, sn: '#4dabf7', tom: '#b197fc', bd: '#da77f2' };
+    const KY = { hh: yAny, sn: yTone, tom: (yTone + yBass) / 2, bd: yBass, hf: y0 + sp * 5 }, KC = { hh: ink, sn: '#4dabf7', tom: '#b197fc', bd: '#da77f2', hf: '#35e0d0' };
     let y = 0;
     for (const k of kit) {                                    // une tête par instrument joué ensemble
       const ky = KY[k], col = n.result ? n.result.color : KC[k]; y = Math.max(y, ky);
       g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
-      if (k === 'hh') { const r = sp * .45; g.beginPath(); g.moveTo(X - r, ky - r); g.lineTo(X + r, ky + r); g.moveTo(X + r, ky - r); g.lineTo(X - r, ky + r); g.stroke(); }
+      if (k === 'hh' || k === 'hf') { const r = sp * .45; g.beginPath(); g.moveTo(X - r, ky - r); g.lineTo(X + r, ky + r); g.moveTo(X + r, ky - r); g.lineTo(X - r, ky + r); g.stroke(); }
       else { g.save(); g.translate(X, ky); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, sp * .62, sp * .42, 0, 0, 7); g.fill(); g.restore(); }
+    }
+    if (n.foot) {                                             // pieds : hampe vers le bas, nom du pied
+      g.strokeStyle = n.result ? n.result.color : '#8e93c0'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(X - sp * .55, y + sp * .15); g.lineTo(X - sp * .55, y0 + sp * 7); g.stroke();
+      g.fillStyle = n.type === 'kick' ? '#ff9a3c' : '#35e0d0'; g.font = '700 11px -apple-system,sans-serif'; g.textAlign = 'center';
+      g.fillText(n.hand, X, y0 + sp * 7.8); g.textAlign = 'left';
+      continue;
     }
     g.strokeStyle = n.result ? n.result.color : ink;
     // hampe vers le haut, depuis la tête la plus basse
@@ -805,9 +854,12 @@ function draw() {
   const hitX = staff ? Math.max(W * .18, 210) : Math.max(70, W * .16), pps = Math.max(160, W / 3.2);
   const x = t => hitX + (t - now) * pps;
   const sp = Math.min(22, H / 13), y0 = H * .5 - 2 * sp;
-  let yTone = H * .3, yBass = H * .72, yAny = H * .51;
-  if (staff) { yAny = y0 - sp * .5; yTone = y0 + sp * 1.5; yBass = y0 + sp * 3.5; }
-  FX.lanes = { tone: yTone, bass: yBass, any: yAny }; FX.hitX = hitX;
+  const feet = !!S.ex.feet;
+  let yTone = H * .3, yBass = H * .72, yAny = H * .51, yHhf = 0, yKick = 0;
+  if (feet) { yTone = H * .16; yAny = H * .27; yBass = H * .38; yHhf = H * .64; yKick = H * .85; }
+  if (staff) { yAny = y0 - sp * .5; yTone = y0 + sp * 1.5; yBass = y0 + sp * 3.5; yKick = yBass; yHhf = y0 + sp * 5; }
+  FX.lanes = { tone: yTone, bass: yBass, any: yAny, kick: yKick, hhf: yHhf }; FX.hitX = hitX;
+  const laneY = n => n.type === 'kick' ? yKick : n.type === 'hhf' ? yHhf : n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
 
   let pulse = 0;   // lueur à chaque temps
   if (S.running) for (const n of S.notes) if (n.grid && !n.muted && n.time <= now) pulse = Math.max(pulse, 1 - (now - n.time) / .18);
@@ -817,35 +869,45 @@ function draw() {
 
   if (staff) drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny });
   else {
-    for (const [y, c] of [[yTone, '77,179,255'], [yBass, '224,92,255']]) {
+    const LANES = [[yTone, '77,179,255'], [yBass, '224,92,255']].concat(feet ? [[yHhf, '53,224,208'], [yKick, '255,154,60']] : []);
+    if (feet) { g.fillStyle = '#ffffff0d'; g.fillRect(0, (yBass + yHhf) / 2 - 1, W, 2); }
+    for (const [y, c] of LANES) {
       const gr = g.createLinearGradient(0, y - 36, 0, y + 36);
       gr.addColorStop(0, `rgba(${c},0)`); gr.addColorStop(.5, `rgba(${c},${.1 + pulse * .08})`); gr.addColorStop(1, `rgba(${c},0)`);
       g.fillStyle = gr; g.fillRect(0, y - 36, W, 72);
       g.strokeStyle = `rgba(${c},.25)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
     }
     g.font = '700 11px Oxanium,sans-serif'; g.textBaseline = 'middle';
-    g.fillStyle = '#4db3ff'; g.fillText('TONIQUE → CAISSE CLAIRE', 10, yTone - 46);
-    g.fillStyle = '#e05cff'; g.fillText('BASSE → GROSSE CAISSE', 10, yBass + 46);
+    if (feet) {
+      g.font = '700 10px Oxanium,sans-serif';
+      g.fillStyle = '#4db3ff'; g.fillText('MAINS · TONIQUE / CLAQUÉE', 10, yTone - 26);
+      g.fillStyle = '#35e0d0'; g.fillText(`PIED G · CHARLESTON (C / ←)${S.feetMode === 'score' ? '' : ' · guidé'}`, 10, yHhf - 26);
+      g.fillStyle = '#ff9a3c'; g.fillText(`PIED D · GROSSE CAISSE (B / →)${S.feetMode === 'score' ? '' : ' · guidé'}`, 10, yKick - 26);
+    } else {
+      g.fillStyle = '#4db3ff'; g.fillText('TONIQUE → CAISSE CLAIRE', 10, yTone - 46);
+      g.fillStyle = '#e05cff'; g.fillText('BASSE → GROSSE CAISSE', 10, yBass + 46);
+    }
     for (const n of S.notes) if (n.grid && !n.muted) {
       const X = x(n.time); if (X < -20 || X > W + 20) continue;
       g.strokeStyle = n.strong ? '#f2b84b55' : '#ffffff12'; g.lineWidth = n.strong ? 2 : 1;
       g.beginPath(); g.moveTo(X, 8); g.lineTo(X, H - 8); g.stroke();
     }
-    for (const [y, c] of [[yTone, '#4db3ff'], [yBass, '#e05cff']]) {   // récepteurs
+    for (const [y, c] of [[yTone, '#4db3ff'], [yBass, '#e05cff']].concat(feet ? [[yHhf, '#35e0d0'], [yKick, '#ff9a3c']] : [])) {   // récepteurs
       g.strokeStyle = c; g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 6 + pulse * 8;
       g.beginPath(); g.arc(hitX, y, 26 + pulse * 2, 0, 7); g.stroke(); g.shadowBlur = 0;
     }
     S.flashes = S.flashes.filter(f => pnow - f.at < 220);
     for (const f of S.flashes) {
-      const a = 1 - (pnow - f.at) / 220, y = f.kind === 'bass' ? yBass : f.kind === 'tone' ? yTone : yAny;
+      const a = 1 - (pnow - f.at) / 220, y = laneY({ type: f.kind });
       g.fillStyle = `rgba(255,255,255,${.35 * a})`; g.beginPath(); g.arc(hitX, y, 30 + 30 * (1 - a), 0, 7); g.fill();
     }
     for (const n of S.notes) if (!n.grid) {
       const X = x(n.time); if (X < -40 || X > W + 40) continue;
       if (n.muted && !n.result) continue;
-      const y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
-      const r = n.type === 'bass' ? 22 : 18;
-      const base = n.type === 'bass' ? '#e05cff' : n.type === 'tone' ? '#4db3ff' : '#eef0ff';
+      const y = laneY(n);
+      const r = n.type === 'bass' || n.type === 'kick' ? 22 : 18;
+      const base = { bass: '#e05cff', tone: '#4db3ff', kick: '#ff9a3c', hhf: '#35e0d0' }[n.type] || '#eef0ff';
+      if (n.foot && S.feetMode !== 'score' && X < hitX - 4) continue;   // pied guidé : disparaît après la ligne
       if (n.result) {                       // note jouée : éclate et s'efface ; ratée : reste en rouge pâle
         const age = Math.min(1, (pnow - (n.result.at || 0)) / 350);
         if (age >= 1 && !n.result.miss) continue;
@@ -859,8 +921,8 @@ function draw() {
       g.shadowColor = base; g.shadowBlur = 8 + near * 22;
       g.fillStyle = gr; g.beginPath(); g.arc(X, y, r + near * 3, 0, 7); g.fill(); g.shadowBlur = 0;
       g.fillStyle = '#05060d'; g.font = `800 ${n.hand.length > 1 ? 11 : 14}px Oxanium,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1);
-      if (n.v >= .95) { g.fillStyle = '#ffdf8e'; g.font = '800 16px Oxanium,sans-serif'; g.fillText('›', X, y - r - 10); }
+      g.fillText(n.foot ? n.hand : n.hand.length > 1 ? 'DG' : n.hand, X, y + 1);
+      if (!n.foot && n.v >= .95) { g.fillStyle = '#ffdf8e'; g.font = '800 16px Oxanium,sans-serif'; g.fillText('›', X, y - r - 10); }
       g.textAlign = 'left';
     }
   }
@@ -1140,6 +1202,8 @@ addEventListener('keydown', e => {
   if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const k = e.key.toLowerCase();
   if (k === 'f') tap('bass'); else if (k === 'j') tap('tone');
+  else if (k === 'c' || k === 'arrowleft' || k === 'pageup') { e.preventDefault(); footTap('hhf'); }
+  else if (k === 'b' || k === 'arrowright' || k === 'pagedown') { e.preventDefault(); footTap('kick'); }
   else if (k === ' ') { e.preventDefault(); S.running ? stop() : start(); }
 });
 
@@ -1430,4 +1494,17 @@ $('guide').value = S.guide; $('guideMic').checked = S.guideMic; $('djVol').value
 $('guide').onchange = e => { S.guide = e.target.value; saveSettings(); };
 $('guideMic').onchange = e => { S.guideMic = e.target.checked; saveSettings(); };
 $('djVol').oninput = e => { S.djVol = +e.target.value; if (S.djBus) S.djBus.gain.value = S.djVol; saveSettings(); };
+
+// ---------- Mode 4 membres : pieds ----------
+function footTap(kind) {
+  ensureCtx();
+  if (!S.micOn || S.guideMic) INSTR[kind === 'kick' ? 'footKick' : 'footHat'](S.ctx, S.ctx.currentTime, human(.85));
+  onHit(S.ctx.currentTime, kind, false);
+}
+$('padHhf').addEventListener('pointerdown', e => { e.preventDefault(); footTap('hhf'); });
+$('padKick').addEventListener('pointerdown', e => { e.preventDefault(); footTap('kick'); });
+function syncFeet() { $('feetPads').hidden = !S.ex.feet || S.feetMode !== 'score'; $('feetMode').value = S.feetMode; }
+$('feetMode').onchange = e => { S.feetMode = e.target.value; saveSettings(); syncFeet(); };
+const _syncUI = syncUI; syncUI = function () { _syncUI(); syncFeet(); };
+syncFeet();
 
