@@ -174,7 +174,8 @@ class Onset extends AudioWorkletProcessor {
       if(this.pend){ const p=this.pend; p.lo+=this.l2*this.l2; p.hi+=hp*hp; if(ax>p.pk)p.pk=ax;
         if(++p.n>=sampleRate*.03){ this.port.postMessage({hit:p.t,lo:p.lo,hi:p.hi,pk:p.pk}); this.pend=null; } }
       else { const t=currentTime+i/sampleRate;
-        if(ax>this.th && t-this.last>this.cool){ this.last=t; this.pend={t,lo:0,hi:0,n:0,pk:ax}; } }
+        if(ax>this.th && t-this.last>this.cool){ this.last=t; this.pend={t,lo:0,hi:0,n:0,pk:ax}; }
+        else if(ax>this.th*.6 && ax<=this.th && t-this.last>this.cool && t-(this.near||0)>.15){ this.near=t; this.port.postMessage({near:ax,t}); } }
     }
     if(++this.blk>=6){ this.port.postMessage({lvl:this.pk}); this.pk=0; this.blk=0; }
     return true;
@@ -199,11 +200,13 @@ async function toggleMic() {
     node.port.onmessage = e => {
       const d = e.data;
       if (d.lvl != null) { $('meterBar').style.width = Math.min(100, d.lvl / .6 * 100) + '%'; S.wiz?.onLevel?.(d.lvl); return; }
+      if (d.near != null) { diagAdd({ t: d.t, pk: d.near, near: true }); return; }
       const ratio = d.lo / (d.lo + d.hi + 1e-12);
-      if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); return; }
+      if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); diagAdd({ t: d.hit, pk: d.pk, ratio, res: 'assistant' }); return; }
       const kind = ratio >= S.bal ? 'bass' : 'tone';
       $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? 'BASSE' : 'TONIQUE/CLAQUÉE'} (graves ${(ratio*100|0)} %)`;
-      onHit(d.hit, S.ignorePitch ? null : kind, true);
+      const res = onHit(d.hit, S.ignorePitch ? null : kind, true);
+      diagAdd({ t: d.hit, pk: d.pk, ratio, kind, res });
     };
     src.connect(node);          // pas connecté à la sortie : pas de retour son
     S.micStream = stream; S.micNode = node; S.micOn = true;
@@ -221,8 +224,8 @@ function onHit(rawTime, kind, fromMic) {
   if (!S.ctx) return;
   const t = rawTime - S.latency / 1000 - (fromMic ? 0 : 0);
   S.flashes.push({ kind: kind || 'any', at: performance.now() });
-  if (S.calib) return calibHit(t);
-  if (!S.running) return;
+  if (S.calib) { calibHit(t); return 'calibration'; }
+  if (!S.running) return 'hors exercice';
   let best = null, bd = 1e9;
   for (const n of S.notes) {
     if (n.grid || n.result) continue;
@@ -230,7 +233,7 @@ function onHit(rawTime, kind, fromMic) {
     if (d < bd) { bd = d; best = n; }
   }
   const win = Math.min(WIN, beatDur() / currentSubMin() * .5);
-  if (!best || bd > win) { popup('—', '#8b95a3', 'frappe hors temps'); return; }
+  if (!best || bd > win) { popup('—', '#8b95a3', 'frappe hors temps'); return 'hors temps'; }
   const err = (t - best.time) * 1000, a = Math.abs(err);
   let label, color, score;
   if (a <= 30) { label = 'PARFAIT'; color = '#3ddc84'; score = 100; }
@@ -242,6 +245,7 @@ function onHit(rawTime, kind, fromMic) {
   best.result = { label, color, err, score, wrong };
   S.errors.push(err); if (S.errors.length > 8) S.errors.shift();
   popup(label, color, `${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`);
+  return `${label} ${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`;
   updateTrend();
 }
 function currentSubMin() {               // plus petit écart entre notes, en temps
@@ -1005,4 +1009,58 @@ $('edDelete').onclick = () => {
   loadCustom(); syncUI(); renderExList(); $('dlgEditor').close();
 };
 loadCustom(); renderExList();
+
+// ---------- Mode diagnostic ----------
+// Journal de tout ce que le micro capte : frappes, frappes « presque » détectées, doubles détections.
+S.diag = [];
+const DOUBLE_MS = 150;
+function diagAdd(e) {
+  const prev = [...S.diag].reverse().find(x => !x.near);
+  if (!e.near && prev) e.gap = (e.t - prev.t) * 1000;
+  e.double = !e.near && e.gap != null && e.gap < DOUBLE_MS;
+  S.diag.push(e); if (S.diag.length > 300) S.diag.shift();
+  if ($('diag').open) renderDiag();
+}
+function diagStats() {
+  const hits = S.diag.filter(e => !e.near), near = S.diag.filter(e => e.near);
+  const pct = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) : null;
+  const bass = hits.filter(e => e.kind === 'bass'), tone = hits.filter(e => e.kind === 'tone');
+  const tips = [];
+  const dbl = hits.filter(e => e.double).length;
+  if (dbl >= 2 && dbl > hits.length * .1) tips.push(`${dbl} doubles détections (moins de ${DOUBLE_MS} ms d’écart) : augmente le temps mort (actuellement ${S.cool} ms) ou le seuil.`);
+  if (near.length >= 3 && near.length > hits.length * .2) tips.push(`${near.length} frappes juste sous le seuil : baisse le seuil (actuellement ${(+S.th).toFixed(2)}) si ce sont de vraies frappes.`);
+  const pks = hits.map(e => e.pk).sort((a, b) => a - b);
+  if (pks.length >= 5 && pks[Math.floor(pks.length * .2)] > S.th * 4) tips.push('Tes frappes dépassent largement le seuil : tu peux le monter pour ignorer les bruits de la pièce.');
+  if (bass.length >= 3 && tone.length >= 3) {
+    const mb = pct(bass.map(e => e.ratio)), mt = pct(tone.map(e => e.ratio));
+    if (mb - mt < 15) tips.push(`Basses (${mb} % graves) et toniques (${mt} %) proches : relance « Apprendre Basse / Tonique » ou coche « Ignorer la hauteur ».`);
+  } else if (hits.length >= 6 && (!bass.length || !tone.length)) tips.push(`Toutes les frappes sont classées « ${bass.length ? 'Basse' : 'Tonique'} » : ajuste le curseur Équilibre Basse/Aigu (${S.bal}).`);
+  const out = hits.filter(e => e.res === 'hors temps').length;
+  if (out >= 3 && out > hits.length * .2) tips.push(`${out} frappes hors temps : bruit capté (clic dans le micro ? mets un casque) ou latence à recalibrer.`);
+  if (!tips.length && hits.length >= 8) tips.push('✔ Détection saine : rien d’anormal.');
+  return { hits: hits.length, near: near.length, dbl, mb: pct(bass.map(e => e.ratio)), mt: pct(tone.map(e => e.ratio)), tips };
+}
+function renderDiag() {
+  const st = diagStats(), t0 = S.diag[0]?.t || 0;
+  $('diagStats').innerHTML = `<b>${st.hits}</b> frappes · <b>${st.near}</b> presque · <b>${st.dbl}</b> doubles · graves moyens : basse <b>${st.mb ?? '—'} %</b>, tonique <b>${st.mt ?? '—'} %</b>`;
+  $('diagTips').innerHTML = st.tips.map(t => `<li>${esc(t)}</li>`).join('') || '<li>Frappe quelques coups pour voir le diagnostic.</li>';
+  $('diagBody').innerHTML = S.diag.slice(-14).reverse().map(e => `<tr class="${e.near ? 'near' : e.double ? 'dbl' : ''}">
+    <td>${((e.t - t0)).toFixed(2)} s</td><td>${e.pk.toFixed(2)}</td>
+    <td>${e.near ? '—' : Math.round(e.ratio * 100) + ' %'}</td>
+    <td>${e.near ? 'sous le seuil' : e.kind === 'bass' ? 'Basse' : 'Tonique'}</td>
+    <td>${e.gap != null ? Math.round(e.gap) + ' ms' : '—'}${e.double ? ' ⚠' : ''}</td>
+    <td>${esc(e.res || '')}</td></tr>`).join('');
+}
+$('diag').addEventListener('toggle', () => $('diag').open && renderDiag());
+$('diagClear').onclick = () => { S.diag = []; renderDiag(); };
+$('diagCopy').onclick = async () => {
+  const st = diagStats(), t0 = S.diag[0]?.t || 0;
+  const txt = [`Diagnostic Djembé Coach — ${new Date().toLocaleString('fr-FR')}`,
+    `Réglages : seuil ${(+S.th).toFixed(2)}, temps mort ${S.cool} ms, équilibre ${S.bal}, latence ${S.latency} ms, hauteur ${S.ignorePitch ? 'ignorée' : 'utilisée'}`,
+    `Frappes ${st.hits}, presque ${st.near}, doubles ${st.dbl}, graves basse ${st.mb ?? '—'} %, tonique ${st.mt ?? '—'} %`,
+    ...st.tips.map(t => '- ' + t), '', 'temps;volume;graves;son;écart;résultat',
+    ...S.diag.map(e => [(e.t - t0).toFixed(3), e.pk.toFixed(3), e.near ? '' : Math.round(e.ratio * 100), e.near ? 'sous seuil' : e.kind, e.gap != null ? Math.round(e.gap) : '', e.res || ''].join(';'))].join('\n');
+  try { await navigator.clipboard.writeText(txt); $('diagMsg').textContent = '✔ Rapport copié : colle-le dans la conversation avec Claude.'; }
+  catch { $('diagMsg').textContent = '✖ Copie refusée par le navigateur.'; }
+};
 

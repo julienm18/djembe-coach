@@ -95,6 +95,15 @@
     <button id="btnLearn" class="wide">🎓 Apprendre Basse / Tonique</button>
     <div id="learnMsg" class="hint"></div>
     <div id="lastKind" class="hint">Dernière frappe : —</div>
+    <details id="diag">
+      <summary>🩺 Diagnostic de détection</summary>
+      <p class="hint">Active le micro et frappe : chaque son capté s'affiche, même hors exercice.</p>
+      <div id="diagStats" class="hint"></div>
+      <ul id="diagTips" class="tips"></ul>
+      <div class="diagscroll"><table class="diagt"><thead><tr><th>Temps</th><th>Volume</th><th>Graves</th><th>Son</th><th>Écart</th><th>Résultat</th></tr></thead><tbody id="diagBody"></tbody></table></div>
+      <div class="dlg-actions"><button id="diagClear" class="small">Effacer</button><button id="diagCopy" class="small">📋 Copier le rapport</button></div>
+      <div id="diagMsg" class="hint"></div>
+    </details>
 
     <h2>Latence</h2>
     <label class="row">Décalage <b><span id="latVal">0</span> ms</b></label>

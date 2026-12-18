@@ -102,3 +102,10 @@ th{color:var(--mut);font-weight:500}
 .edcell.on.tone{background:var(--tone);color:#0a0d11}.edcell.on.bass{background:var(--bass);color:#0a0d11}.edcell.on.any{background:#e7ebf0;color:#0a0d11}
 .exedit{float:right;padding:0 4px 0 10px;color:var(--acc);font-size:1.1rem}
 #loopOpts.dim{opacity:.45}
+/* Diagnostic */
+#diag{margin-top:12px;background:#10141a;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+#diag summary{cursor:pointer;font-weight:600;min-height:28px;display:flex;align-items:center}
+#diag .tips{font-size:.82rem;margin:6px 0}
+.diagscroll{overflow-x:auto}
+.diagt{font-size:.75rem}.diagt th,.diagt td{padding:4px 5px;white-space:nowrap}
+.diagt tr.near td{color:var(--mut);font-style:italic}.diagt tr.dbl td{color:var(--warn)}
