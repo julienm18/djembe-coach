@@ -681,8 +681,8 @@ function spawn(kind, color, n) {
   if (!S.fx) return;
   const y = FX.lanes[kind] || FX.lanes.any;
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 380;
-    FX.parts.push({ x: FX.hitX, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 1, color, r: 2 + Math.random() * 3.5 });
+    const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 160;
+    FX.parts.push({ x: FX.hitX, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 1, color, r: 2 + Math.random() * 3.5 });
   }
   if (FX.parts.length > 400) FX.parts.splice(0, FX.parts.length - 400);
 }
@@ -708,7 +708,6 @@ function draw() {
   pulse = Math.max(0, pulse);
 
   g.save();
-  if (FX.shake > .2) { g.translate((Math.random() - .5) * FX.shake, (Math.random() - .5) * FX.shake); FX.shake *= .85; }
 
   if (staff) drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny });
   else {
@@ -727,8 +726,8 @@ function draw() {
       g.beginPath(); g.moveTo(X, 8); g.lineTo(X, H - 8); g.stroke();
     }
     for (const [y, c] of [[yTone, '#4db3ff'], [yBass, '#e05cff']]) {   // récepteurs
-      g.strokeStyle = c; g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 10 + pulse * 20;
-      g.beginPath(); g.arc(hitX, y, 26 + pulse * 4, 0, 7); g.stroke(); g.shadowBlur = 0;
+      g.strokeStyle = c; g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 6 + pulse * 8;
+      g.beginPath(); g.arc(hitX, y, 26 + pulse * 2, 0, 7); g.stroke(); g.shadowBlur = 0;
     }
     S.flashes = S.flashes.filter(f => pnow - f.at < 220);
     for (const f of S.flashes) {
@@ -768,18 +767,16 @@ function draw() {
     g.fillStyle = '#f2b84b'; g.font = '700 14px Oxanium,sans-serif'; g.textAlign = 'center';
     g.fillText('🔇 SILENCE — GARDE LE TEMPO', (a + b) / 2, 20); g.textAlign = 'left';
   }
-  FX.parts = FX.parts.filter(p => (p.life -= dt * 1.5) > 0);
+  FX.parts = FX.parts.filter(p => (p.life -= dt * 2.5) > 0);
   for (const p of FX.parts) {
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.vx *= .98;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= .98;
     g.globalAlpha = p.life; g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.r * p.life + .5, 0, 7); g.fill();
   }
   g.globalAlpha = 1;
   g.restore();
 
   if (FX.miss > .02) {   // vignette rouge sur note ratée
-    const v = g.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, W * .7);
-    v.addColorStop(0, 'rgba(255,77,109,0)'); v.addColorStop(1, `rgba(255,77,109,${FX.miss * .45})`);
-    g.fillStyle = v; g.fillRect(0, 0, W, H); FX.miss *= .9;
+    g.strokeStyle = `rgba(255,77,109,${FX.miss * .6})`; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, H - 3); FX.miss *= .88;
   }
   g.textBaseline = 'middle';
   if (S.running && S.combo >= 5) {
@@ -791,18 +788,18 @@ function draw() {
     g.shadowBlur = 0; g.textAlign = 'left';
   }
   if (FX.burst && pnow - FX.burst.at < 1100) {
-    const a = (pnow - FX.burst.at) / 1100, s = 1 + .5 * Math.max(0, 1 - a * 6);
-    g.save(); g.globalAlpha = 1 - a; g.translate(W / 2, H * .5); g.scale(s, s); g.textAlign = 'center';
-    g.font = `800 ${W < 500 ? 28 : 40}px Oxanium,sans-serif`; g.shadowColor = '#ff6bd5'; g.shadowBlur = 30; g.fillStyle = '#ffdf8e';
+    const a = (pnow - FX.burst.at) / 1100, s = 1;
+    g.save(); g.globalAlpha = 1 - a; g.translate(W - 12, H - 18); g.scale(s, s); g.textAlign = 'right';
+    g.font = `800 ${W < 500 ? 16 : 20}px Oxanium,sans-serif`; g.shadowColor = '#ff6bd5'; g.shadowBlur = 30; g.fillStyle = '#ffdf8e';
     g.fillText(FX.burst.text, 0, 0); g.restore(); g.textAlign = 'left';
   }
   if (FX.judge && pnow - FX.judge.at < 700) {
-    const a = (pnow - FX.judge.at) / 700, s = 1 + .7 * Math.max(0, 1 - a * 7);
-    const px = Math.min(W - 90, Math.max(90, hitX + Math.min(150, W * .3)));
-    g.save(); g.globalAlpha = a < .6 ? 1 : 1 - (a - .6) / .4; g.translate(px, H * .5 - 14 - a * 16); g.scale(s, s); g.textAlign = 'center';
-    g.font = `800 ${W < 500 ? 26 : 34}px Oxanium,sans-serif`; g.shadowColor = FX.judge.color; g.shadowBlur = 24; g.fillStyle = FX.judge.color;
-    g.fillText(FX.judge.label, 0, 0); g.shadowBlur = 0; g.font = '700 14px Oxanium,sans-serif'; g.fillStyle = '#eef0ff';
-    g.fillText(FX.judge.detail, 0, 26); g.restore(); g.textAlign = 'left';
+    const a = (pnow - FX.judge.at) / 700, s = 1 + .15 * Math.max(0, 1 - a * 7);
+    const px = hitX + 34;
+    g.save(); g.globalAlpha = a < .6 ? 1 : 1 - (a - .6) / .4; g.translate(px, 26); g.scale(s, s); g.textAlign = 'center';
+    g.font = `800 ${W < 500 ? 20 : 24}px Oxanium,sans-serif`; g.shadowColor = FX.judge.color; g.shadowBlur = 10; g.fillStyle = FX.judge.color;
+    g.textAlign = 'left'; g.fillText(FX.judge.label, 0, 0); const lw = g.measureText(FX.judge.label).width; g.shadowBlur = 0;
+    g.font = '700 13px Oxanium,sans-serif'; g.fillStyle = '#eef0ff'; g.fillText(FX.judge.detail, lw + 8, 1); g.restore(); g.textAlign = 'left';
   }
   if (S.running && S.loopTarget) {
     g.fillStyle = S.loopDone ? '#3dff9a' : '#f2b84b'; g.font = '700 13px Oxanium,sans-serif'; g.textAlign = 'right';
@@ -1248,15 +1245,13 @@ function gameHit(note, score, color) {
   const pts = Math.round(score * comboMult());
   S.score += pts; addXP(Math.max(1, Math.round(pts / 10)));
   const kind = note.type === 'any' ? 'any' : note.type;
-  spawn(kind, color, score >= 100 ? 28 : score >= 75 ? 14 : 6);
-  if (score >= 100) spawn(kind, '#ffffff', 8);
-  if ([10, 25, 50, 100, 200].includes(S.combo)) { FX.burst = { text: `🔥 COMBO ${S.combo} !`, at: performance.now() }; spawn(kind, '#ff6bd5', 40); }
-  if (!good && S.fx) FX.shake = 6;
+  spawn(kind, color, score >= 100 ? 12 : score >= 75 ? 6 : 0);
+  if ([10, 25, 50, 100, 200].includes(S.combo)) { FX.burst = { text: `🔥 COMBO ${S.combo} !`, at: performance.now() }; spawn(kind, '#ff6bd5', 16); }
   updateGameHud();
 }
 function gameMiss() {
   S.combo = 0; updateGameHud();
-  if (S.fx) { FX.miss = 1; FX.shake = 10; }
+  FX.miss = 1;
 }
 $('fxOn').onchange = e => { S.fx = e.target.checked; saveSettings(); };
 if (store.hideBanner) $('headphones').hidden = true;
