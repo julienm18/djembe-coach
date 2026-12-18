@@ -28,6 +28,7 @@
   </div>
   <div class="head-actions">
     <button id="btnInstall" class="icon" hidden title="Installer l'appli">📲</button>
+    <button id="btnCamp" class="icon camp-btn" title="Campagne">🗺️</button>
     <button id="btnDash" class="icon" title="Progrès">📊</button>
     <button id="btnFull" class="icon" title="Plein écran">⛶</button>
   </div>
@@ -179,6 +180,14 @@
   <div class="dlg-actions io"><button id="dashExport">⬇ Exporter</button><button id="dashImport">⬆ Importer</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
   <div id="ioMsg" class="hint"></div>
   <div class="dlg-actions"><button id="dashReset" class="ghost">Réinitialiser</button><button id="dashClose" class="big primary">Fermer</button></div>
+</dialog>
+
+<dialog id="dlgCamp">
+  <h3>🗺️ Campagne : du djembé à la batterie</h3>
+  <p class="hint">Obtiens <b>2 ★ (85 %)</b> sur un niveau pour débloquer le suivant. La liste d'exercices reste libre pour t'entraîner où tu veux.</p>
+  <div class="camp-prog"><div class="xpbar"><i id="campFill"></i></div><small id="campStat"></small></div>
+  <div id="campBody" class="camp-map"></div>
+  <div class="dlg-actions"><button id="campClose" class="big">Fermer</button><button id="campNext" class="big primary">▶ Mission</button></div>
 </dialog>
 
 <dialog id="dlgSum">

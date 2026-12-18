@@ -385,8 +385,10 @@ function stop() {
   if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
   if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); S.accBus.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => { S.master.gain.value = S.vol; S.accBus.gain.value = S.accVol; }, 150); }
-  $('btnStart').textContent = '▶ Démarrer';
+  $('btnStart').textContent = '▶ JOUER';
+  const unlockedBefore = campUnlocked();
   recordSession();
+  S.unlockMsg = campUnlockMsg(unlockedBefore);
   if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
   saveStore();
   showSummary();
@@ -582,6 +584,7 @@ function showSummary() {
       <div><b>${S.sessionScores.length}</b><span>mesures · ${mins} min</span></div>
     </div>
     <p class="sum-sub">${S.ex.name} · ${(b => b.length > 3 ? b[0] + ' → ' + b[b.length - 1] : b.join(' → '))([...new Set(L.map(n => n.bpm))])} BPM</p>
+    ${S.unlockMsg || ''}
     <div class="sumxp">⚡ <b>+${S.sessionXP} XP</b> · Score <b>${S.score}</b> · Combo max <b>${S.maxCombo}</b></div>
     <h4>Conseils</h4><ul class="tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
     <h4>Répartition</h4>${dist}
@@ -1258,4 +1261,54 @@ if (store.hideBanner) $('headphones').hidden = true;
 $('bannerClose').onclick = () => { $('headphones').hidden = true; store.hideBanner = true; saveStore(); };
 S.score = S.score || 0; S.combo = S.combo || 0;
 renderPlayer(); updateGameHud(); syncUI(); renderExList();
+
+// ---------- Campagne : parcours de niveaux à débloquer (2 ★ = 85 % pour passer au suivant) ----------
+const CAMP_NEED = 85;
+const campPath = () => EXERCISES.filter(e => e.id !== 'free' && !e.custom);
+const campBest = e => store.history?.[e.id]?.best || 0;
+const campStars = b => b >= 95 ? 3 : b >= 85 ? 2 : b >= 70 ? 1 : 0;
+function campUnlocked() {            // nombre de niveaux ouverts
+  const p = campPath(); let n = 1;
+  while (n < p.length && campBest(p[n - 1]) >= CAMP_NEED) n++;
+  return n;
+}
+function campUnlockMsg(before) {
+  const p = campPath(), after = campUnlocked();
+  if (after <= before) {
+    const i = p.findIndex(e => e.id === S.ex.id);
+    if (i === after - 1 && i < p.length - 1) return `<div class="camp-note">🗺️ Campagne : atteins <b>${CAMP_NEED} %</b> (2 ★) pour débloquer <b>${esc(p[i + 1].name)}</b>.</div>`;
+    return '';
+  }
+  const nx = p[after - 1];
+  return `<div class="camp-unlock">🔓 <b>Niveau débloqué !</b> ${esc(nx.name)}<button class="small primary" onclick="campGo('${nx.id}')">Y aller ▶</button></div>`;
+}
+function campGo(id) {
+  const ex = EXERCISES.find(e => e.id === id); if (!ex) return;
+  if (S.running) stop();
+  S.ex = ex; S.sig = ex.sig; S.sub = ex.sub; if (ex.bpm) S.bpm = ex.bpm;
+  ['dlgCamp', 'dlgSum'].forEach(d => $(d).open && $(d).close());
+  syncUI(); renderExList(); saveSettings();
+  document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderCamp() {
+  const p = campPath(), open = campUnlocked();
+  let html = '', grp = null, stars = 0;
+  p.forEach((e, i) => {
+    const b = campBest(e), st = campStars(b), locked = i >= open, cur = i === open - 1;
+    stars += st;
+    if (e.group !== grp) { grp = e.group; html += `<div class="camp-ch">Chapitre · ${esc(grp)}</div>`; }
+    html += `<button class="camp-node${locked ? ' locked' : ''}${cur ? ' cur' : ''}${st >= 2 ? ' done' : ''}" ${locked ? 'disabled' : `onclick="campGo('${e.id}')"`}>
+      <span class="camp-dot">${locked ? '🔒' : cur ? '⚔️' : i + 1}</span>
+      <span class="camp-txt"><b>${esc(e.name)}</b><small>${locked ? 'Verrouillé · 2 ★ au niveau précédent' : cur ? `Mission en cours · meilleur score ${b} %` : `Meilleur score ${b} %`}</small></span>
+      <span class="stars"><b>${'★'.repeat(st)}</b>${'★'.repeat(3 - st)}</span></button>`;
+  });
+  $('campBody').innerHTML = html;
+  $('campStat').textContent = `${Math.min(open, p.length)} / ${p.length} niveaux ouverts · ${stars} / ${p.length * 3} ★`;
+  $('campFill').style.width = (stars / (p.length * 3) * 100).toFixed(1) + '%';
+  const cur = p[Math.min(open, p.length) - 1];
+  $('campNext').onclick = () => campGo(cur.id);
+  $('campNext').textContent = '▶ Jouer la mission';
+}
+$('btnCamp').onclick = () => { renderCamp(); $('dlgCamp').showModal(); setTimeout(() => document.querySelector('.camp-node.cur')?.scrollIntoView({ block: 'center' }), 50); };
+$('campClose').onclick = () => $('dlgCamp').close();
 
