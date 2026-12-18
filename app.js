@@ -99,7 +99,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, micDevice: '', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -109,16 +109,19 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
   if (S.ctx) { if (S.ctx.state === 'suspended') S.ctx.resume(); return S.ctx; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   S.ctx = ctx;
-  S.master = ctx.createGain(); S.master.gain.value = S.vol; S.master.connect(ctx.destination);
-  S.accBus = ctx.createGain(); S.accBus.gain.value = S.accVol; S.accBus.connect(ctx.destination);   // accompagnement
-  S.djBus = ctx.createGain(); S.djBus.gain.value = S.djVol; S.djBus.connect(ctx.destination);       // djembé (guide, écoute, pads)
+  S.out = ctx.createDynamicsCompressor();                       // limiteur : évite la saturation quand morceau + djembé + clic s'additionnent
+  S.out.threshold.value = -4; S.out.knee.value = 2; S.out.ratio.value = 20; S.out.attack.value = .002; S.out.release.value = .12;
+  S.out.connect(ctx.destination);
+  S.master = ctx.createGain(); S.master.gain.value = S.vol; S.master.connect(S.out);
+  S.accBus = ctx.createGain(); S.accBus.gain.value = S.accVol; S.accBus.connect(S.out);   // accompagnement
+  S.djBus = ctx.createGain(); S.djBus.gain.value = S.djVol; S.djBus.connect(S.out);       // djembé (guide, écoute, pads)
   return ctx;
 }
 // Sons de clic synthétisés (aucun fichier audio). level : 2 = accent mesure, 1 = temps, 0 = subdivision
@@ -384,7 +387,8 @@ async function toggleMic() {
   }
   const ctx = ensureCtx();
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(S.micDevice ? { deviceId: { exact: S.micDevice } } : {}) } });
+    listMics(stream);
     if (!S.workletLoaded) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url); S.workletLoaded = true;
@@ -498,6 +502,7 @@ function start() {
   updateGameHud();
   S.nextMeasureTime = ctx.currentTime + .15;
   S.loopTarget = 0;
+  if (typeof preview !== 'undefined' && preview) $('btnSongPreview').onclick();
   if (S.songOn && S.song && !S.demo) songStart(ctx);
   if (S.loop.on && !S.ex.accel && !S.demo && !S.songPlaying) {                             // mode boucle : on démarre plus lent que l'objectif
     S.loopTarget = S.bpm; S.loopClean = 0; S.loopDone = false;
@@ -1582,7 +1587,7 @@ S.song = null; S.songBufs = {}; S.songName = ''; S.songBpm = 0; S.songFirst = 0;
 const songMsg = t => { $('songMsg').innerHTML = t; };
 function songBus() {
   const ctx = ensureCtx();
-  if (!S.songBus) { S.songBus = ctx.createGain(); S.songBus.connect(ctx.destination); }
+  if (!S.songBus) { S.songBus = ctx.createGain(); S.songBus.connect(S.out); }
   S.songBus.gain.value = S.songVol; return S.songBus;
 }
 function songSave() {
@@ -1747,4 +1752,20 @@ $('songSpeed').onchange = e => { S.songSpeed = +e.target.value; saveSettings(); 
 $('songClick').onchange = e => { S.songClick = e.target.checked; saveSettings(); };
 $('songVol').oninput = e => { S.songVol = +e.target.value; if (S.songBus) S.songBus.gain.value = S.songVol; saveSettings(); };
 syncSongUI();
+
+// ---------- Choix du micro + alerte casque Bluetooth (qui passe en qualité « téléphone » quand on utilise son micro) ----------
+const BT = /airpods|bluetooth|headset|hands-?free|mains libres|buds|bose|sony|jbl|beats|wh-|wf-|casque/i;
+async function listMics(stream) {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  const cur = stream?.getAudioTracks()[0]?.getSettings().deviceId || S.micDevice;
+  $('micDevice').innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Micro ' + (i + 1))}</option>`).join('');
+  if (cur) $('micDevice').value = cur;
+  const label = devs.find(d => d.deviceId === $('micDevice').value)?.label || '';
+  $('micWarn').hidden = !BT.test(label);
+}
+$('micDevice').onchange = async e => {
+  S.micDevice = e.target.value; saveSettings();
+  if (S.micOn) { await toggleMic(); await toggleMic(); } else listMics();
+};
+navigator.mediaDevices?.enumerateDevices && listMics();
 
