@@ -87,3 +87,17 @@ th{color:var(--mut);font-weight:500}
 .chart{background:#10141a;border-radius:10px;padding:6px;overflow:hidden}.chart svg{display:block;max-width:100%}
 #dashEx{max-width:60%}
 .dlg-actions.io{margin-top:12px}.dlg-actions.io button{flex:1}
+/* Éditeur de rythmes */
+#dlgEditor{width:min(900px,96vw)}
+.edopts{display:flex;flex-wrap:wrap;gap:10px}
+.edopts label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--mut)}
+.edopts input{font:inherit;font-size:16px;background:#10141a;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:180px}
+.edscroll{overflow-x:auto;padding-bottom:6px}
+#edGrid{display:grid;grid-template-columns:130px repeat(var(--cols),minmax(34px,1fr));gap:3px;min-width:max-content}
+.edhead{text-align:center;font-size:.75rem;color:var(--mut);padding:2px 0}.edhead.beat{color:var(--txt);font-weight:700}
+.edlbl{font-size:.78rem;display:flex;align-items:center;font-weight:600}
+.edlbl.tone{color:var(--tone)}.edlbl.bass{color:var(--bass)}.edlbl.any{color:#c9d1db}
+.edcell{height:40px;padding:0;border-radius:8px;background:#10141a;font-size:.8rem;font-weight:700}
+.edcell.beat{background:#1a2029}.edcell.bar{margin-left:6px}.edhead.bar{margin-left:6px}
+.edcell.on.tone{background:var(--tone);color:#0a0d11}.edcell.on.bass{background:var(--bass);color:#0a0d11}.edcell.on.any{background:#e7ebf0;color:#0a0d11}
+.exedit{float:right;padding:0 4px 0 10px;color:var(--acc);font-size:1.1rem}

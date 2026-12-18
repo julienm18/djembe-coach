@@ -107,6 +107,20 @@
   <div class="dlg-actions"><button id="installClose" class="big primary">OK</button></div>
 </dialog>
 
+<dialog id="dlgEditor">
+  <h3>🎛️ Éditeur de rythmes</h3>
+  <div class="edopts">
+    <label>Nom <input id="edName" maxlength="40"></label>
+    <label>Mesure <select id="edSig"><option value="4/4">4/4</option><option value="6/8">6/8</option></select></label>
+    <label>Grille <select id="edRes"></select></label>
+    <label>Longueur <select id="edBars"><option value="1">1 mesure</option><option value="2">2 mesures</option><option value="4">4 mesures</option></select></label>
+  </div>
+  <p class="hint">Clique une case : <b>D</b> → <b>G</b> → <b>D+G</b> → vide. Une seule frappe par pas.</p>
+  <div class="edscroll"><div id="edGrid"></div></div>
+  <div id="edMsg" class="hint"></div>
+  <div class="dlg-actions"><button id="edDelete" class="ghost">🗑 Supprimer</button><button id="edClear" class="ghost">Effacer</button><button id="edCancel" class="big">Annuler</button><button id="edSave" class="big primary">Enregistrer</button></div>
+</dialog>
+
 <dialog id="dlgDash">
   <h3>📊 Tableau de bord</h3>
   <div class="sum-kpi">
