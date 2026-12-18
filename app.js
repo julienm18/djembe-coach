@@ -24,7 +24,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [],
+  errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -83,7 +83,7 @@ function scheduleMeasure(t0) {
   }
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, notes: [] };
   if (!countIn) for (const p of currentPattern()) {
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null };
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t };
     m.notes.push(n); S.notes.push(n);
   }
   S.measures.push(m);
@@ -196,7 +196,7 @@ function checkMeasures(now) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
     m.done = true;
     let sum = 0;
-    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; }
+    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
@@ -218,7 +218,7 @@ function checkMeasures(now) {
 function start() {
   const ctx = ensureCtx();
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
-  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [] });
+  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now() });
   S.nextMeasureTime = ctx.currentTime + .15;
   S.running = true;
   S.timer = setInterval(scheduler, 25); scheduler();
@@ -230,6 +230,7 @@ function stop() {
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => S.master.gain.value = S.vol, 150); }
   $('btnStart').textContent = '▶ Démarrer';
   recordSession();
+  showSummary();
 }
 function recordSession() {
   if (S.sessionScores.length < 4 || S.ex.id === 'free') return;
@@ -333,6 +334,87 @@ function learnPitch() {
   } };
   step();
   setTimeout(() => { if (S.wiz && S.wiz.onHit) { S.wiz = null; msg.textContent = '✖ Temps écoulé (20 s). Vérifie le seuil et recommence.'; } }, 20000);
+}
+
+// ---------- Bilan de fin de séance ----------
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+const fmtMs = v => (v > 0 ? '+' : '') + v.toFixed(0) + ' ms';
+function posName(p) {
+  if (S.sig === '6/8') return 'Croche ' + (Math.round(p) + 1);
+  const b = Math.floor(p + 1e-6) + 1, f = Math.round((p - Math.floor(p + 1e-6)) * 4);
+  return ['Temps ' + b, b + ' e', b + ' &', b + ' a'][f];
+}
+function showSummary() {
+  const L = S.log || [];
+  if (L.length < 4) return;
+  const hits = L.filter(n => !n.miss), errs = hits.map(n => n.err);
+  const acc = mean(L.map(n => n.score));
+  const cnt = k => L.filter(n => n.label === k).length;
+  const mins = Math.max(1, Math.round((Date.now() - S.t0) / 60000));
+  const avg = mean(errs), spread = sd(errs);
+
+  // Répartition
+  const cats = [['PARFAIT', '#3ddc84'], ['BIEN', '#ffd43b'], ['TROP TÔT', '#ff922b'], ['TROP TARD', '#ff922b'], ['RATÉ', '#ff5c5c']];
+  const dist = cats.map(([k, c]) => { const v = cnt(k); return `<div class="bar"><span>${k}</span><i style="width:${v / L.length * 100}%;background:${c}"></i><b>${v}</b></div>`; }).join('');
+
+  // Histogramme des écarts (-120..+120 ms par 20 ms)
+  const bins = Array(13).fill(0);
+  errs.forEach(e => bins[Math.max(0, Math.min(12, Math.round(e / 20) + 6))]++);
+  const bmax = Math.max(1, ...bins);
+  const histo = `<div class="histo">${bins.map((v, i) => {
+    const c = Math.abs(i - 6) <= 1 ? '#3ddc84' : Math.abs(i - 6) <= 2 ? '#ffd43b' : '#ff922b';
+    return `<div title="${(i - 6) * 20} ms : ${v}"><i style="height:${v / bmax * 100}%;background:${c}"></i></div>`;
+  }).join('')}</div><div class="histo-lbl"><span>← en avance</span><span>0</span><span>en retard →</span></div>`;
+
+  // Par position dans la mesure
+  const positions = [...new Set(L.map(n => n.pos))].sort((a, b) => a - b);
+  const byPos = positions.map(p => {
+    const g = L.filter(n => n.pos === p), e = g.filter(n => !n.miss).map(n => n.err);
+    return { p, acc: mean(g.map(n => n.score)), err: mean(e), n: e.length };
+  });
+  const posRows = byPos.map(r => `<tr><td>${posName(r.p)}</td><td>${r.acc.toFixed(0)} %</td><td>${r.n ? fmtMs(r.err) : '—'}</td></tr>`).join('');
+
+  // Mains
+  const hand = h => { const g = L.filter(n => n.hand === h); return { acc: mean(g.map(n => n.score)), err: mean(g.filter(n => !n.miss).map(n => n.err)), n: g.length }; };
+  const D = hand('D'), G = hand('G');
+  const wrong = L.filter(n => n.wrong).length;
+
+  // Conseils
+  const tips = [];
+  if (avg < -12) tips.push(`Tu <b>presses</b> en moyenne (${fmtMs(avg)}) : détends-toi et laisse venir le clic.`);
+  else if (avg > 12) tips.push(`Tu <b>traînes</b> en moyenne (${fmtMs(avg)}) : anticipe un peu le geste.`);
+  if (spread > 35) tips.push(`Régularité faible (±${spread.toFixed(0)} ms) : baisse le tempo de 5 BPM pour stabiliser.`);
+  const worst = byPos.filter(r => r.n >= 2).sort((a, b) => Math.abs(b.err) - Math.abs(a.err))[0];
+  if (worst && Math.abs(worst.err) > 20) tips.push(`Point faible : <b>${posName(worst.p)}</b>, toujours ${worst.err < 0 ? 'en avance' : 'en retard'} (${fmtMs(worst.err)}).`);
+  if (D.n >= 4 && G.n >= 4 && Math.abs(D.acc - G.acc) > 10) {
+    const weak = D.acc < G.acc ? 'droite' : 'gauche';
+    tips.push(`Main <b>${weak}</b> moins précise (${Math.min(D.acc, G.acc).toFixed(0)} % contre ${Math.max(D.acc, G.acc).toFixed(0)} %) : travaille-la seule quelques minutes.`);
+  }
+  if (wrong > L.length * .2) tips.push(`${wrong} frappes avec le mauvais son : vérifie Basse/Tonique, ou relance l’apprentissage.`);
+  if (cnt('RATÉ') > L.length * .2) tips.push(`${cnt('RATÉ')} notes ratées : si tu as bien joué, baisse le seuil du micro.`);
+  if (acc >= 88 && !tips.length) tips.push('Excellente séance ! Monte de 5 BPM ou passe au niveau suivant.');
+  if (!tips.length) tips.push('Bonne base : rejoue cet exercice pour enchaîner 8 mesures à ≥ 88 %.');
+
+  $('sumBody').innerHTML = `
+    <div class="sum-kpi">
+      <div><b style="color:${acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b'}">${acc.toFixed(0)} %</b><span>précision</span></div>
+      <div><b>${errs.length ? fmtMs(avg) : '—'}</b><span>écart moyen</span></div>
+      <div><b>±${spread.toFixed(0)} ms</b><span>régularité</span></div>
+      <div><b>${S.sessionScores.length}</b><span>mesures · ${mins} min</span></div>
+    </div>
+    <p class="sum-sub">${S.ex.name} · ${[...new Set(L.map(n => n.bpm))].join(' → ')} BPM</p>
+    <h4>Conseils</h4><ul class="tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+    <h4>Répartition</h4>${dist}
+    <h4>Écarts au clic</h4>${histo}
+    <h4>Par position dans la mesure</h4>
+    <table><thead><tr><th>Position</th><th>Précision</th><th>Écart moyen</th></tr></thead><tbody>${posRows}</tbody></table>
+    <h4>Main droite / gauche</h4>
+    <table><tbody>
+      <tr><td>Droite (D)</td><td>${D.n ? D.acc.toFixed(0) + ' %' : '—'}</td><td>${D.n ? fmtMs(D.err) : '—'}</td></tr>
+      <tr><td>Gauche (G)</td><td>${G.n ? G.acc.toFixed(0) + ' %' : '—'}</td><td>${G.n ? fmtMs(G.err) : '—'}</td></tr>
+    </tbody></table>`;
+  $('dlgSum').showModal();
 }
 
 // ---------- Canvas ----------
@@ -452,6 +534,8 @@ $('lat').oninput = e => { S.latency = +e.target.value; syncUI(); saveSettings();
 $('ignorePitch').onchange = e => { S.ignorePitch = e.target.checked; saveSettings(); };
 $('bal').oninput = e => { S.bal = +e.target.value; syncUI(); saveSettings(); };
 $('btnCalib').onclick = startCalibration;
+$('sumClose').onclick = () => $('dlgSum').close();
+$('sumAgain').onclick = () => { $('dlgSum').close(); start(); };
 $('btnAutoTh').onclick = autoThreshold;
 $('btnLearn').onclick = learnPitch;
 $('lvlYes').onclick = () => { setBpm(Math.min(90, S.bpm + 5)); $('dlgLevel').close(); };
