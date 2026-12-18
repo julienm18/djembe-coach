@@ -20,7 +20,7 @@ const EXERCISES = [
 
 const $ = id => document.getElementById(id);
 const S = {               // état global
-  ex: EXERCISES[0], bpm: 60, sig: '4/4', sub: 1, accent: true, vol: .7,
+  ex: EXERCISES[0], mute: '0', bpm: 60, sig: '4/4', sub: 1, accent: true, vol: .7,
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
@@ -34,7 +34,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -73,17 +73,19 @@ function scheduler() {
 function scheduleMeasure(t0) {
   const bd = beatDur(), bpm = beatsPerMeasure(), idx = S.measureIdx++;
   const countIn = idx === 0;
+  const [on, off] = S.mute.split(':').map(Number);          // ex. 3:1 = 3 mesures avec clic, 1 muette
+  const muted = !countIn && off > 0 && (idx - 1) % (on + off) >= on;
   // clics
   for (let b = 0; b < bpm; b++) for (let s = 0; s < S.sub; s++) {
     const t = t0 + (b + s / S.sub) * bd;
     const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
     const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
-    click(t, lvl === 1.5 ? 1 : lvl);
-    if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx });
+    if (!muted) click(t, lvl === 1.5 ? 1 : lvl);
+    if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
-  const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, notes: [] };
+  const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
   if (!countIn) for (const p of currentPattern()) {
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t };
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted };
     m.notes.push(n); S.notes.push(n);
   }
   S.measures.push(m);
@@ -196,7 +198,7 @@ function checkMeasures(now) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
     m.done = true;
     let sum = 0;
-    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, ...n.result }); }
+    for (const n of m.notes) { if (!n.result) n.result = { label: 'RATÉ', color: '#ff5c5c', score: 0, miss: true }; sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
@@ -378,6 +380,8 @@ function showSummary() {
   // Mains
   const hand = h => { const g = L.filter(n => n.hand === h); return { acc: mean(g.map(n => n.score)), err: mean(g.filter(n => !n.miss).map(n => n.err)), n: g.length }; };
   const D = hand('D'), G = hand('G');
+  const grp = f => { const g = L.filter(f), e = g.filter(n => !n.miss).map(n => n.err); return { acc: mean(g.map(n => n.score)), err: mean(e), sd: sd(e), n: g.length }; };
+  const withC = grp(n => !n.muted), noC = grp(n => n.muted);
   const wrong = L.filter(n => n.wrong).length;
 
   // Conseils
@@ -393,6 +397,11 @@ function showSummary() {
   }
   if (wrong > L.length * .2) tips.push(`${wrong} frappes avec le mauvais son : vérifie Basse/Tonique, ou relance l’apprentissage.`);
   if (cnt('RATÉ') > L.length * .2) tips.push(`${cnt('RATÉ')} notes ratées : si tu as bien joué, baisse le seuil du micro.`);
+  if (noC.n >= 4) {
+    const drift = noC.err - withC.err;
+    if (Math.abs(drift) > 15) tips.push(`Sans clic, tu <b>${drift < 0 ? 'accélères' : 'ralentis'}</b> (${fmtMs(noC.err)} contre ${fmtMs(withC.err)} avec clic) : compte les temps dans ta tête.`);
+    else if (noC.acc >= 80) tips.push(`Tempo intérieur solide : ${noC.acc.toFixed(0)} % sans clic. Essaie un réglage avec plus de silence.`);
+  }
   if (acc >= 88 && !tips.length) tips.push('Excellente séance ! Monte de 5 BPM ou passe au niveau suivant.');
   if (!tips.length) tips.push('Bonne base : rejoue cet exercice pour enchaîner 8 mesures à ≥ 88 %.');
 
@@ -409,6 +418,11 @@ function showSummary() {
     <h4>Écarts au clic</h4>${histo}
     <h4>Par position dans la mesure</h4>
     <table><thead><tr><th>Position</th><th>Précision</th><th>Écart moyen</th></tr></thead><tbody>${posRows}</tbody></table>
+    ${noC.n ? `<h4>Avec clic / sans clic</h4>
+    <table><thead><tr><th></th><th>Précision</th><th>Écart moyen</th><th>Régularité</th></tr></thead><tbody>
+      <tr><td>🔊 Avec clic</td><td>${withC.acc.toFixed(0)} %</td><td>${fmtMs(withC.err)}</td><td>±${withC.sd.toFixed(0)} ms</td></tr>
+      <tr><td>🔇 Sans clic</td><td>${noC.acc.toFixed(0)} %</td><td>${fmtMs(noC.err)}</td><td>±${noC.sd.toFixed(0)} ms</td></tr>
+    </tbody></table>` : ''}
     <h4>Main droite / gauche</h4>
     <table><tbody>
       <tr><td>Droite (D)</td><td>${D.n ? D.acc.toFixed(0) + ' %' : '—'}</td><td>${D.n ? fmtMs(D.err) : '—'}</td></tr>
@@ -451,7 +465,7 @@ function draw() {
   }
 
   // grille
-  for (const n of S.notes) if (n.grid) {
+  for (const n of S.notes) if (n.grid && !n.muted) {
     const X = x(n.time); if (X < -20 || X > W + 20) continue;
     g.strokeStyle = n.strong ? '#ffb34766' : '#ffffff18'; g.lineWidth = n.strong ? 2 : 1;
     g.beginPath(); g.moveTo(X, 10); g.lineTo(X, H - 10); g.stroke();
@@ -462,6 +476,7 @@ function draw() {
   // cibles
   for (const n of S.notes) if (!n.grid) {
     const X = x(n.time); if (X < -40 || X > W + 40) continue;
+    if (n.muted && !n.result) continue;          // mesure muette : cibles cachées jusqu'à la frappe
     const y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
     const r = n.type === 'bass' ? 24 : 19;
     const base = n.type === 'bass' ? '#da77f2' : n.type === 'tone' ? '#4dabf7' : '#e7ebf0';
@@ -473,6 +488,14 @@ function draw() {
     g.fillText(n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
   }
 
+  // mesures muettes : bandeau sur la zone silencieuse
+  for (const m of S.measures) if (m.muted) {
+    const a = Math.max(0, x(m.start)), b = Math.min(W, x(m.end));
+    if (b <= 0 || a >= W) continue;
+    g.fillStyle = 'rgba(255,179,71,.07)'; g.fillRect(a, 0, b - a, H);
+    g.fillStyle = '#ffb347'; g.font = '700 15px -apple-system,sans-serif'; g.textAlign = 'center';
+    g.fillText('🔇 SILENCE — garde le tempo', (a + b) / 2, 22); g.textAlign = 'left';
+  }
   // décompte
   const m0 = S.measures.find(m => m.countIn && now < m.end);
   if (S.running && m0) {
@@ -508,7 +531,7 @@ function renderExList() {
 }
 function syncUI() {
   $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
-  $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
+  $('mute').value = S.mute; $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
   $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
   $('cool').value = S.cool; $('coolVal').textContent = S.cool;
@@ -526,6 +549,7 @@ $('bpmMinus').onclick = () => setBpm(S.bpm - 5);
 $('bpmPlus').onclick = () => setBpm(S.bpm + 5);
 $('sig').onchange = e => { S.sig = e.target.value; };
 $('subdiv').onchange = e => { S.sub = +e.target.value; };
+$('mute').onchange = e => { S.mute = e.target.value; saveSettings(); };
 $('accent').onchange = e => { S.accent = e.target.checked; saveSettings(); };
 $('vol').oninput = e => { S.vol = +e.target.value; if (S.master) S.master.gain.value = S.vol; saveSettings(); };
 $('th').oninput = e => { S.th = +e.target.value; syncUI(); sendDetector(); saveSettings(); };
