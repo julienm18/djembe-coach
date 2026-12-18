@@ -15,7 +15,19 @@ const EXERCISES = [
             ...[3,3.25,3.5,3.75].map((t,i) => ({ t, type: 'tone', hand: i % 2 ? 'G' : 'D' }))] },
   { id: 'n5', name: 'Niv. 5 — Ternaire 6/8', desc: 'Accent (Basse) sur 1 et 4', sig: '6/8', sub: 1,
     notes: [0,1,2,3,4,5].map((t,i) => ({ t, type: (t === 0 || t === 3) ? 'bass' : 'tone', hand: i % 2 ? 'G' : 'D' })) },
-  { id: 'free', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
+  // --- Indépendance des mains (kit = instruments affichés sur la partition : hh charleston, sn caisse claire, bd grosse caisse)
+  { id: 'i6', group: 'Indépendance des mains', name: 'Niv. 6 — Pulsation + contretemps', desc: 'D tient les temps (Basse), G répond sur les « & » (Claquée)', sig: '4/4', sub: 2,
+    notes: [0,1,2,3].flatMap(b => [{ t: b, type: 'bass', hand: 'D' }, { t: b + .5, type: 'tone', hand: 'G' }]) },
+  { id: 'i7', group: 'Indépendance des mains', name: 'Niv. 7 — Charleston + caisse claire', desc: 'D en croches continues, G la rejoint sur 2 et 4 (frappe à 2 mains)', sig: '4/4', sub: 2,
+    notes: [0,.5,1,1.5,2,2.5,3,3.5].map(t => (t === 1 || t === 3)
+      ? { t, type: 'tone', hand: 'D+G', kit: ['hh', 'sn'] } : { t, type: 'any', hand: 'D', kit: ['hh'] }) },
+  { id: 'i8', group: 'Indépendance des mains', name: 'Niv. 8 — Groove rock complet', desc: 'Croches D + Basse sur 1 et 3 + Claquée à 2 mains sur 2 et 4', sig: '4/4', sub: 2,
+    notes: [0,.5,1,1.5,2,2.5,3,3.5].map(t => t % 2 === 0 ? { t, type: 'bass', hand: 'D', kit: ['hh', 'bd'] }
+      : t % 1 === 0 ? { t, type: 'tone', hand: 'D+G', kit: ['hh', 'sn'] } : { t, type: 'any', hand: 'D', kit: ['hh'] }) },
+  { id: 'i9', group: 'Indépendance des mains', name: 'Niv. 9 — Ostinato + syncopes', desc: 'G garde les noires (Basse) sans bouger, D place des syncopes (Claquée)', sig: '4/4', sub: 4,
+    notes: [{t:0,type:'bass',hand:'G'},{t:1,type:'bass',hand:'G'},{t:1.5,type:'tone',hand:'D'},{t:2,type:'bass',hand:'G'},
+            {t:2.75,type:'tone',hand:'D'},{t:3,type:'bass',hand:'G'},{t:3.5,type:'tone',hand:'D'}] },
+  { id: 'free', group: 'Libre', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
 ];
 
 const $ = id => document.getElementById(id);
@@ -93,7 +105,7 @@ function scheduleMeasure(t0) {
   const pat = currentPattern();
   if (!countIn) pat.forEach((p, i) => {
     const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig };
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit };
     m.notes.push(n); S.notes.push(n);
   });
   S.measures.push(m);
@@ -477,18 +489,21 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
   const stemTop = y0 - sp * 2.6, groups = new Map();
   const beams = n => n.sig === '6/8' ? (n.dur <= .5 ? 2 : 1) : (n.dur >= 1 ? 0 : n.dur >= .5 ? 1 : 2);
   for (const n of vis) {
-    const X = x(n.time), y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
-    const col = n.result ? n.result.color : n.type === 'bass' ? '#da77f2' : n.type === 'tone' ? '#4dabf7' : ink;
-    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
-    if (n.type === 'any') {                                   // croix de charleston
-      const r = sp * .45; g.beginPath(); g.moveTo(X - r, y - r); g.lineTo(X + r, y + r); g.moveTo(X + r, y - r); g.lineTo(X - r, y + r); g.stroke();
-    } else {
-      g.save(); g.translate(X, y); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, sp * .62, sp * .42, 0, 0, 7); g.fill(); g.restore();
+    const X = x(n.time);
+    const kit = n.kit || [n.type === 'bass' ? 'bd' : n.type === 'tone' ? 'sn' : 'hh'];
+    const KY = { hh: yAny, sn: yTone, bd: yBass }, KC = { hh: ink, sn: '#4dabf7', bd: '#da77f2' };
+    let y = 0;
+    for (const k of kit) {                                    // une tête par instrument joué ensemble
+      const ky = KY[k], col = n.result ? n.result.color : KC[k]; y = Math.max(y, ky);
+      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
+      if (k === 'hh') { const r = sp * .45; g.beginPath(); g.moveTo(X - r, ky - r); g.lineTo(X + r, ky + r); g.moveTo(X + r, ky - r); g.lineTo(X - r, ky + r); g.stroke(); }
+      else { g.save(); g.translate(X, ky); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, sp * .62, sp * .42, 0, 0, 7); g.fill(); g.restore(); }
     }
-    // hampe vers le haut
+    g.strokeStyle = n.result ? n.result.color : ink;
+    // hampe vers le haut, depuis la tête la plus basse
     g.lineWidth = 1.6; g.beginPath(); g.moveTo(X + sp * .55, y - sp * .15); g.lineTo(X + sp * .55, stemTop); g.stroke();
     // main sous la portée
-    g.fillStyle = n.hand === 'D' ? '#ffb347' : '#8b95a3'; g.font = '700 12px -apple-system,sans-serif'; g.textAlign = 'center';
+    g.fillStyle = n.hand === 'D' ? '#ffb347' : n.hand === 'G' ? '#8b95a3' : '#3ddc84'; g.font = '700 12px -apple-system,sans-serif'; g.textAlign = 'center';
     g.fillText(n.hand, X, y0 + sp * 6.2); g.textAlign = 'left';
     const k = n.measure + ':' + (n.sig === '6/8' ? Math.floor(n.pos / 3) : Math.floor(n.pos));
     if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n);
@@ -565,7 +580,8 @@ function draw() {
     if (n.type === 'any') { g.strokeStyle = '#ffffff22'; g.lineWidth = 1; g.beginPath(); g.moveTo(X, yTone); g.lineTo(X, yBass); g.stroke(); }
     g.fillStyle = col; g.beginPath(); g.arc(X, y, r, 0, 7); g.fill();
     g.fillStyle = '#0a0d11'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'center';
-    g.fillText(n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
+    if (n.hand.length > 1) g.font = '700 11px -apple-system,sans-serif';
+    g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
   }
   } // fin vue piste
   if (staff) { g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.beginPath(); g.moveTo(hitX, 0); g.lineTo(hitX, H); g.stroke(); }
@@ -603,7 +619,10 @@ function draw() {
 // ---------- UI ----------
 function renderExList() {
   $('exList').innerHTML = '';
+  let grp = null;
   EXERCISES.forEach(ex => {
+    const gname = ex.group || 'Djembé → Batterie';
+    if (gname !== grp) { grp = gname; const h = document.createElement('div'); h.className = 'exgroup'; h.textContent = gname; $('exList').appendChild(h); }
     const b = document.createElement('button');
     b.innerHTML = `${ex.name}<small>${ex.desc}</small>`;
     if (ex === S.ex) b.classList.add('sel');

@@ -77,3 +77,4 @@ th{color:var(--mut);font-weight:500}
 .views{display:flex;gap:6px;margin-bottom:8px}
 .views button{flex:1;padding:10px;font-weight:600}
 .views button.sel{border-color:var(--acc);background:#2e2412;color:var(--acc)}
+.exgroup{font-size:.75rem;color:var(--acc);margin:8px 0 0;font-weight:600}
