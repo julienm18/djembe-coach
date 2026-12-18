@@ -104,6 +104,8 @@
   <h4>Tempo maximum joué par jour</h4><div id="chartBpm" class="chart"></div>
   <h4>Records par exercice</h4>
   <table><thead><tr><th>Exercice</th><th>Meilleur score</th><th>BPM max (≥88 %)</th><th>Séances</th></tr></thead><tbody id="dashBody"></tbody></table>
+  <div class="dlg-actions io"><button id="dashExport">⬇ Exporter</button><button id="dashImport">⬆ Importer</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+  <div id="ioMsg" class="hint"></div>
   <div class="dlg-actions"><button id="dashReset" class="ghost">Réinitialiser</button><button id="dashClose" class="big primary">Fermer</button></div>
 </dialog>
 

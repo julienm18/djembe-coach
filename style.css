@@ -86,3 +86,4 @@ th{color:var(--mut);font-weight:500}
 .goal{font-size:.8rem;color:var(--mut)}.goal input{width:52px;font:inherit;font-size:16px;background:#232a35;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px;text-align:center}
 .chart{background:#10141a;border-radius:10px;padding:6px;overflow:hidden}.chart svg{display:block;max-width:100%}
 #dashEx{max-width:60%}
+.dlg-actions.io{margin-top:12px}.dlg-actions.io button{flex:1}

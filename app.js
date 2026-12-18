@@ -752,6 +752,46 @@ $('btnDash').onclick = () => {
   renderProgress();
 };
 $('dashEx').onchange = renderProgress;
+
+// Export / import de l'historique (fichier JSON). Les réglages (latence, seuil) restent propres à chaque appareil.
+$('dashExport').onclick = () => {
+  const data = { app: 'djembe-coach', version: 1, exported: new Date().toISOString(),
+    history: store.history || {}, sessions: store.sessions || [], goal: store.goal || 10 };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+  a.download = `djembe-coach-${localDay()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('ioMsg').textContent = `✔ Exporté : ${data.sessions.length} séances.`;
+};
+$('dashImport').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== 'djembe-coach' || !Array.isArray(d.sessions) || typeof d.history !== 'object') throw new Error('fichier non reconnu');
+    mergeHistory(d);
+  } catch (err) { $('ioMsg').textContent = '✖ Import impossible : ' + err.message; }
+};
+function mergeHistory(d) {
+  // Fusion sans perte : records = maximum, séances = union sans doublons
+  const h = store.history = store.history || {};
+  for (const [id, r] of Object.entries(d.history)) {
+    if (!r || typeof r !== 'object') continue;
+    const cur = h[id] || { best: 0, maxBpm: 0, sessions: 0 };
+    h[id] = { best: Math.max(cur.best, +r.best || 0), maxBpm: Math.max(cur.maxBpm, +r.maxBpm || 0), sessions: Math.max(cur.sessions, +r.sessions || 0) };
+  }
+  const key = s => [s.d, s.ex, s.min, s.acc, s.bpm].join('|');
+  const seen = new Set((store.sessions || []).map(key));
+  const valid = d.sessions.filter(s => s && /^\d{4}-\d\d-\d\d$/.test(s.d) && typeof s.ex === 'string' && isFinite(s.min));
+  const added = valid.filter(s => !seen.has(key(s))).map(s => ({ d: s.d, ex: s.ex, min: +s.min, acc: s.acc == null ? null : +s.acc, bpm: +s.bpm || 0 }));
+  store.sessions = (store.sessions || []).concat(added).sort((a, b) => a.d.localeCompare(b.d)).slice(-1000);
+  if (!store.goal && d.goal) store.goal = d.goal;
+  saveStore();
+  $('ioMsg').textContent = `✔ Importé : ${added.length} séance(s) ajoutée(s), ${valid.length - added.length} déjà présente(s).`;
+  $('btnDash').onclick();
+}
 $('goalIn').onchange = e => { store.goal = Math.max(1, Math.min(120, +e.target.value || 10)); saveStore(); renderProgress(); };
 $('dashClose').onclick = () => $('dlgDash').close();
 $('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
