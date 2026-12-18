@@ -142,7 +142,10 @@ const INSTR = {
   },
 };
 // ---------- Sons du djembé et des dunun (synthèse : membrane = sinus à hauteur qui retombe + attaque bruitée) ----------
-function drumHit(ctx, t, bus, { f0, f1, dec, peak, noiseF, noiseQ = 1, noiseAmt = 0, noiseDec = .03, partials = [] }) {
+function drumHit(ctx, t, bus, { f0, f1, dec, peak, noiseF, noiseQ = 1, noiseAmt = 0, noiseDec = .03, partials = [], vel = 1 }) {
+  // timbre selon la force : frappe forte = plus brillante, plus d'attaque, plus longue ; douce = ronde et courte
+  noiseAmt *= .35 + .9 * vel; noiseF *= .7 + .5 * vel; dec *= .8 + .3 * vel; f0 *= .97 + .05 * vel;
+  partials = partials.map(([r, a, d]) => [r, a * (.4 + .8 * vel), d * (.8 + .3 * vel)]);
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
   o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dec * .5);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
@@ -160,9 +163,9 @@ function drumHit(ctx, t, bus, { f0, f1, dec, peak, noiseF, noiseQ = 1, noiseAmt 
 }
 Object.assign(INSTR, {
   // djembé (v = volume 0..1)
-  djBass(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 110, f1: 68, dec: .42, peak: .95 * v, noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
-  djTone(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 380, f1: 330, dec: .2, peak: .55 * v, noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
-  djSlap(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 520, f1: 450, dec: .07, peak: .35 * v, noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
+  djBass(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 110, f1: 68, dec: .42, peak: .95 * (.25 + .75 * v), noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
+  djTone(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 380, f1: 330, dec: .2, peak: .55 * (.25 + .75 * v), noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
+  djSlap(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { vel: v, f0: 520, f1: 450, dec: .07, peak: .35 * (.25 + .75 * v), noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
   // ensemble traditionnel (sur le bus d'accompagnement)
   dundun(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 95, f1: 55, dec: .5, peak: .9, noiseF: 200, noiseAmt: .4, noiseDec: .04 }); },
   sangban(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 130, f1: 88, dec: .38, peak: .7, noiseF: 300, noiseAmt: .35, noiseDec: .03 }); },
@@ -193,6 +196,15 @@ function guideGain(idx) {
   if (S.guide === 'on') return .8;
   return [.8, .8, .8, .8, .5, .5, .5, .5, .25, .25, .25, .25][idx - 1] || 0;
 }
+// Force de chaque note (0..1) : p.v si défini, sinon temps 1 = accent, temps = normal, contretemps = plus doux
+function noteVel(p) {
+  if (p.v != null) return p.v;
+  const onBeat = S.sig === '6/8' ? p.t % 3 === 0 : Number.isInteger(p.t);
+  let v = p.t === 0 ? 1 : onBeat ? .8 : .62;
+  if (S.ex.group === 'Rythmes traditionnels' && (p.kit || []).includes('sn')) v = Math.max(v, .95);   // claquées accentuées
+  return v;
+}
+const human = v => Math.min(1, Math.max(.15, v * (1 + (Math.random() - .5) * .14)));   // légère variation naturelle
 const djInst = p => p.type === 'bass' ? 'djBass' : (p.kit || []).includes('sn') && p.type !== 'bass' && S.ex.group === 'Rythmes traditionnels' ? 'djSlap' : 'djTone';
 
 // Grille d'accords (une par mesure) : La m – Ré m – Mi – La m (fréquences de basse)
@@ -270,10 +282,10 @@ function scheduleMeasure(t0) {
   const pat = currentPattern(idx);
   if (!countIn) pat.forEach((p, i) => {
     const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit };
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit, v: noteVel(p) };
     m.notes.push(n); S.notes.push(n);
     const gv = muted ? 0 : guideGain(idx);
-    if (gv > 0) S.clickQ.push({ t: n.time, inst: djInst(p), f: gv });
+    if (gv > 0) S.clickQ.push({ t: n.time, inst: djInst(p), f: gv * human(n.v) });
   });
   S.clickQ.sort((a, b) => a.t - b.t);
   S.measures.push(m);
@@ -338,7 +350,7 @@ async function toggleMic() {
       if (S.wiz?.onHit) { S.wiz.onHit(ratio, d.pk); diagAdd({ t: d.hit, pk: d.pk, ratio, res: 'assistant' }); return; }
       const kind = ratio >= S.bal ? 'bass' : 'tone';
       $('lastKind').textContent = `Dernière frappe : ${kind === 'bass' ? 'BASSE' : 'TONIQUE/CLAQUÉE'} (graves ${(ratio*100|0)} %)`;
-      const res = onHit(d.hit, S.ignorePitch ? null : kind, true);
+      const res = onHit(d.hit, S.ignorePitch ? null : kind, true, d.pk);
       diagAdd({ t: d.hit, pk: d.pk, ratio, kind, res });
     };
     src.connect(node);          // pas connecté à la sortie : pas de retour son
@@ -353,7 +365,7 @@ function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, 
 
 // ---------- Jugement des frappes ----------
 const WIN = .15;                         // fenêtre max de rattachement (s)
-function onHit(rawTime, kind, fromMic) {
+function onHit(rawTime, kind, fromMic, pk) {
   if (S.demo) return;
   if (!S.ctx) return;
   const t = rawTime - S.latency / 1000 - (fromMic ? 0 : 0);
@@ -376,7 +388,7 @@ function onHit(rawTime, kind, fromMic) {
   else { label = 'TROP TARD'; color = a > 90 ? '#ff5c5c' : '#ff922b'; score = 30; }
   let wrong = false;
   if (kind && best.type !== 'any' && kind !== best.type) { wrong = true; score = Math.round(score * .5); }
-  best.result = { label, color, err, score, wrong, at: performance.now() };
+  best.result = { label, color, err, score, wrong, at: performance.now(), pk: pk || 0 };
   gameHit(best, score, color);
   S.errors.push(err); if (S.errors.length > 8) S.errors.shift();
   popup(label, color, `${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`);
@@ -404,7 +416,7 @@ function checkMeasures(now) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
     m.done = true;
     let sum = 0;
-    for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, bpm: m.bpm, muted: m.muted, ...n.result }); }
+    for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, v: n.v, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
@@ -635,6 +647,35 @@ function showSummary() {
     if (Math.abs(drift) > 15) tips.push(`Sans clic, tu <b>${drift < 0 ? 'accélères' : 'ralentis'}</b> (${fmtMs(noC.err)} contre ${fmtMs(withC.err)} avec clic) : compte les temps dans ta tête.`);
     else if (noC.acc >= 80) tips.push(`Tempo intérieur solide : ${noC.acc.toFixed(0)} % sans clic. Essaie un réglage avec plus de silence.`);
   }
+  // --- Force des frappes (micro uniquement ; mesure relative, en dB, comparée au même type de son) ---
+  let forceHtml = '';
+  const F = L.filter(n => n.pk > 0 && !n.miss);
+  if (F.length >= 8) {
+    const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1), sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+    const db = n => 20 * Math.log10(n.pk), tm = {};
+    for (const ty of ['bass', 'tone', 'any']) tm[ty] = mean(F.filter(n => n.type === ty).map(db));
+    const R = F.map(n => ({ ...n, d: db(n) - tm[n.type] }));
+    const normal = R.filter(n => n.v > .7 && n.v < .95), reg = sd((normal.length >= 4 ? normal : R).map(n => n.d));
+    const accN = R.filter(n => n.v >= .95), oth = R.filter(n => n.v < .95);
+    const accDiff = accN.length >= 2 && oth.length >= 4 ? mean(accN.map(n => n.d)) - mean(oth.map(n => n.d)) : null;
+    const Dd = R.filter(n => n.hand === 'D'), Gd = R.filter(n => n.hand === 'G');
+    const hDiff = Dd.length >= 4 && Gd.length >= 4 ? mean(Dd.map(n => n.d)) - mean(Gd.map(n => n.d)) : null;
+    const regTxt = reg < 2.5 ? '✅ Très régulière' : reg < 4.5 ? '🟡 Correcte' : '🟠 Irrégulière';
+    if (reg >= 4.5) tips.push(`Force <b>irrégulière</b> (±${reg.toFixed(1)} dB) : frappe toujours depuis la même hauteur et laisse la main rebondir.`);
+    let accTxt = '—';
+    if (accDiff != null) {
+      accTxt = accDiff >= 3 ? `✅ Bien marqués (+${accDiff.toFixed(1)} dB)` : accDiff >= 1 ? `🟡 Peu marqués (+${accDiff.toFixed(1)} dB)` : `🟠 Absents (${accDiff >= 0 ? '+' : ''}${accDiff.toFixed(1)} dB)`;
+      if (accDiff < 3) tips.push(`Les <b>accents</b> (marqués ›) ne ressortent pas assez : lève la main plus haut sur ces notes, joue les autres plus bas. À la batterie, c'est ce qui fait sonner un groove.`);
+    }
+    let handTxt = '—';
+    if (hDiff != null) {
+      handTxt = Math.abs(hDiff) < 1.5 ? '✅ Équilibrées' : `Main ${hDiff > 0 ? 'gauche' : 'droite'} plus faible (−${Math.abs(hDiff).toFixed(1)} dB)`;
+      if (Math.abs(hDiff) >= 2.5) tips.push(`Ta main <b>${hDiff > 0 ? 'gauche' : 'droite'}</b> frappe moins fort (−${Math.abs(hDiff).toFixed(1)} dB) : fais quelques minutes avec cette main seule, à volume égal.`);
+    }
+    forceHtml = `<h4>Force des frappes</h4>
+    <table><tbody><tr><td>Régularité</td><td>${regTxt} · ±${reg.toFixed(1)} dB</td></tr><tr><td>Accents</td><td>${accTxt}</td></tr><tr><td>Main D / G</td><td>${handTxt}</td></tr></tbody></table>
+    <p class="hint">Mesure relative au micro : garde-le à la même place pendant la séance.</p>`;
+  }
   if (acc >= 88 && !tips.length) tips.push('Excellente séance ! Monte de 5 BPM ou passe au niveau suivant.');
   if (!tips.length) tips.push('Bonne base : rejoue cet exercice pour enchaîner 8 mesures à ≥ 88 %.');
 
@@ -662,7 +703,7 @@ function showSummary() {
     <table><tbody>
       <tr><td>Droite (D)</td><td>${D.n ? D.acc.toFixed(0) + ' %' : '—'}</td><td>${D.n ? fmtMs(D.err) : '—'}</td></tr>
       <tr><td>Gauche (G)</td><td>${G.n ? G.acc.toFixed(0) + ' %' : '—'}</td><td>${G.n ? fmtMs(G.err) : '—'}</td></tr>
-    </tbody></table>`;
+    </tbody></table>${forceHtml}`;
   $('dlgSum').showModal();
 }
 
@@ -818,7 +859,9 @@ function draw() {
       g.shadowColor = base; g.shadowBlur = 8 + near * 22;
       g.fillStyle = gr; g.beginPath(); g.arc(X, y, r + near * 3, 0, 7); g.fill(); g.shadowBlur = 0;
       g.fillStyle = '#05060d'; g.font = `800 ${n.hand.length > 1 ? 11 : 14}px Oxanium,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1); g.textAlign = 'left';
+      g.fillText(n.hand.length > 1 ? 'DG' : n.hand, X, y + 1);
+      if (n.v >= .95) { g.fillStyle = '#ffdf8e'; g.font = '800 16px Oxanium,sans-serif'; g.fillText('›', X, y - r - 10); }
+      g.textAlign = 'left';
     }
   }
   const lg = g.createLinearGradient(hitX - 6, 0, hitX + 6, 0);   // ligne de frappe
@@ -1089,7 +1132,7 @@ $('dashClose').onclick = () => $('dlgDash').close();
 $('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
 
 // Pads tactiles & clavier (entraînement sans micro, ou test)
-const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, 1); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
+const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, human(.85)); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
 const padDown = kind => e => { e.preventDefault(); tap(kind); };
 $('padTone').addEventListener('pointerdown', padDown('tone'));
 $('padBass').addEventListener('pointerdown', padDown('bass'));
