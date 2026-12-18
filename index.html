@@ -68,7 +68,10 @@
     <label class="row">Mesures muettes
       <select id="mute"><option value="0">Désactivé</option><option value="3:1">3 avec clic, 1 muette</option><option value="2:2">2 avec clic, 2 muettes</option><option value="1:3">1 avec clic, 3 muettes</option><option value="4:4">4 avec clic, 4 muettes</option></select></label>
     <label class="row">Son du clic
-      <select id="clickSound"><option value="bip">Bip électronique</option><option value="bois">Bois (wood-block)</option><option value="cloche">Cloche (cowbell)</option><option value="charleston">Charleston</option><option value="clave">Clave</option></select></label>
+      <select id="clickSound"><option value="bip">Bip électronique</option><option value="bois">Bois (wood-block)</option><option value="cloche">Cloche (cowbell)</option><option value="charleston">Charleston</option><option value="clave">Clave</option><option value="none">Aucun clic (accompagnement seul)</option></select></label>
+    <label class="row">Accompagnement
+      <select id="accomp"><option value="0">Aucun (clic seul)</option><option value="drums">Groove batterie</option><option value="bass">Ligne de basse</option><option value="full">Batterie + basse</option></select></label>
+    <label class="row">Volume accompagnement <input type="range" id="accVol" min="0" max="1" step="0.05" value="0.6"></label>
     <label class="row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
 
@@ -108,7 +111,7 @@
 
     <h2>Latence</h2>
     <label class="row">Décalage <b><span id="latVal">0</span> ms</b></label>
-    <input type="range" id="lat" min="-300" max="300" step="1" value="0">
+    <input type="range" id="lat" min="-500" max="500" step="1" value="0">
     <button id="btnCalib" class="wide">🎯 Calibrer (8 frappes sur le clic)</button>
     <div id="calibMsg" class="hint"></div>
   </aside>
