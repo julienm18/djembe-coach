@@ -24,7 +24,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  view: 'track', errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -34,7 +34,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, mute:S.mute, view:S.view }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -90,10 +90,12 @@ function scheduleMeasure(t0) {
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
-  if (!countIn) for (const p of currentPattern()) {
-    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted };
+  const pat = currentPattern();
+  if (!countIn) pat.forEach((p, i) => {
+    const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
+    const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig };
     m.notes.push(n); S.notes.push(n);
-  }
+  });
   S.measures.push(m);
   S.nextMeasureTime = m.end;
 }
@@ -438,6 +440,72 @@ function showSummary() {
   $('dlgSum').showModal();
 }
 
+// ---------- Vue partition de batterie ----------
+// Notation standard : charleston = croix au-dessus de la portée, caisse claire = 3e interligne, grosse caisse = 1er interligne.
+function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
+  const ink = '#e7ebf0';
+  g.fillStyle = '#f4efe3'; g.globalAlpha = .04; g.fillRect(0, y0 - sp * 4, W, sp * 11); g.globalAlpha = 1;
+  // lignes de portée
+  g.strokeStyle = '#c9d1db88'; g.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { const y = y0 + i * sp; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  // barres de mesure + numéros de temps
+  g.font = '600 11px -apple-system,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const n of S.notes) if (n.grid && !n.muted) {
+    const X = x(n.time); if (X < -20 || X > W + 20) continue;
+    if (n.strong) { g.strokeStyle = ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X - sp * .9, y0); g.lineTo(X - sp * .9, y0 + 4 * sp); g.stroke(); }
+    const m = S.measures.find(mm => mm.idx === n.measure);
+    const beat = m ? Math.round((n.time - m.start) / beatDur()) + 1 : '';
+    g.fillStyle = '#8b95a3'; g.fillText(beat, X, y0 - sp * 4.2);
+  }
+  // clé de percussion + signature (fixes, à gauche)
+  const BOX = 150;                                          // zone fixe : clé, signature, instruments
+  g.fillStyle = '#0a0d11'; g.fillRect(0, y0 - sp * 2, BOX, sp * 8);
+  g.strokeStyle = '#c9d1db88'; g.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { const y = y0 + i * sp; g.beginPath(); g.moveTo(0, y); g.lineTo(BOX, y); g.stroke(); }
+  g.fillStyle = ink; g.fillRect(8, y0 + sp, 4, sp * 2); g.fillRect(15, y0 + sp, 4, sp * 2);
+  const [num, den] = S.sig.split('/');
+  g.font = `800 ${sp * 2}px Georgia,serif`; g.fillText(num, 40, y0 + sp); g.fillText(den, 40, y0 + sp * 3);
+  // noms des instruments
+  g.textAlign = 'right'; g.font = '600 12px -apple-system,sans-serif';
+  g.fillStyle = '#c9d1db'; g.fillText('Charleston ✕', BOX - 6, yAny);
+  g.fillStyle = '#4dabf7'; g.fillText('Caisse claire', BOX - 6, yTone);
+  g.fillStyle = '#da77f2'; g.fillText('Grosse caisse', BOX - 6, yBass);
+  g.textAlign = 'left';
+
+  // notes visibles, groupées pour les ligatures
+  const vis = S.notes.filter(n => !n.grid && !(n.muted && !n.result)).filter(n => { const X = x(n.time); return X > BOX + 8 && X < W + 40; });
+  const stemTop = y0 - sp * 2.6, groups = new Map();
+  const beams = n => n.sig === '6/8' ? (n.dur <= .5 ? 2 : 1) : (n.dur >= 1 ? 0 : n.dur >= .5 ? 1 : 2);
+  for (const n of vis) {
+    const X = x(n.time), y = n.type === 'bass' ? yBass : n.type === 'tone' ? yTone : yAny;
+    const col = n.result ? n.result.color : n.type === 'bass' ? '#da77f2' : n.type === 'tone' ? '#4dabf7' : ink;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
+    if (n.type === 'any') {                                   // croix de charleston
+      const r = sp * .45; g.beginPath(); g.moveTo(X - r, y - r); g.lineTo(X + r, y + r); g.moveTo(X + r, y - r); g.lineTo(X - r, y + r); g.stroke();
+    } else {
+      g.save(); g.translate(X, y); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, sp * .62, sp * .42, 0, 0, 7); g.fill(); g.restore();
+    }
+    // hampe vers le haut
+    g.lineWidth = 1.6; g.beginPath(); g.moveTo(X + sp * .55, y - sp * .15); g.lineTo(X + sp * .55, stemTop); g.stroke();
+    // main sous la portée
+    g.fillStyle = n.hand === 'D' ? '#ffb347' : '#8b95a3'; g.font = '700 12px -apple-system,sans-serif'; g.textAlign = 'center';
+    g.fillText(n.hand, X, y0 + sp * 6.2); g.textAlign = 'left';
+    const k = n.measure + ':' + (n.sig === '6/8' ? Math.floor(n.pos / 3) : Math.floor(n.pos));
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n);
+  }
+  // ligatures (ou crochets pour une note isolée)
+  g.fillStyle = ink;
+  for (const grp of groups.values()) {
+    const nb = Math.max(...grp.map(beams)); if (!nb) continue;
+    const xs = grp.map(n => x(n.time) + sp * .55);
+    for (let b = 0; b < nb; b++) {
+      const y = stemTop + b * sp * .55;
+      if (grp.length > 1) g.fillRect(xs[0], y, xs[xs.length - 1] - xs[0] + 1.6, sp * .35);
+      else { g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.moveTo(xs[0], y); g.quadraticCurveTo(xs[0] + sp, y + sp * .6, xs[0] + sp * .6, y + sp * 1.6); g.stroke(); }
+    }
+  }
+}
+
 // ---------- Canvas ----------
 const cv = $('track'), g = cv.getContext('2d');
 function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); }
@@ -449,11 +517,16 @@ function draw() {
   g.clearRect(0, 0, W, H);
   const now = S.ctx ? S.ctx.currentTime - (S.ctx.outputLatency || 0) : 0;
   if (S.running) checkMeasures(S.ctx.currentTime);
-  const hitX = W * .18, pps = Math.max(160, W / 3.2) * (60 / S.bpm) ** 0 * 1; // pixels/s
+  const hitX = S.view === 'staff' ? Math.max(W * .18, 210) : W * .18, pps = Math.max(160, W / 3.2) * (60 / S.bpm) ** 0 * 1; // pixels/s
   const span = (W - hitX) / pps;
-  const yTone = H * .3, yBass = H * .72, yAny = H * .51;
   const x = t => hitX + (t - now) * pps;
+  const staff = S.view === 'staff';
+  const sp = Math.min(22, H / 13), y0 = H * .5 - 2 * sp;          // portée : ligne du haut en y0
+  let yTone = H * .3, yBass = H * .72, yAny = H * .51;
+  if (staff) { yAny = y0 - sp * .5; yTone = y0 + sp * 1.5; yBass = y0 + sp * 3.5; }
 
+  if (staff) drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny });
+  else {
   // pistes
   g.fillStyle = '#121a26'; g.fillRect(0, yTone - 34, W, 68);
   g.fillStyle = '#1e1426'; g.fillRect(0, yBass - 34, W, 68);
@@ -494,6 +567,8 @@ function draw() {
     g.fillStyle = '#0a0d11'; g.font = '700 14px -apple-system,sans-serif'; g.textAlign = 'center';
     g.fillText(n.hand, X, y + 1); g.textAlign = 'left'; g.globalAlpha = 1;
   }
+  } // fin vue piste
+  if (staff) { g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.beginPath(); g.moveTo(hitX, 0); g.lineTo(hitX, H); g.stroke(); }
 
   // mesures muettes : bandeau sur la zone silencieuse
   for (const m of S.measures) if (m.muted) {
@@ -538,7 +613,7 @@ function renderExList() {
 }
 function syncUI() {
   $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm;
-  $('mute').value = S.mute; $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
+  $('mute').value = S.mute; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
   $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
   $('cool').value = S.cool; $('coolVal').textContent = S.cool;
@@ -556,6 +631,9 @@ $('bpmMinus').onclick = () => setBpm(S.bpm - 5);
 $('bpmPlus').onclick = () => setBpm(S.bpm + 5);
 $('sig').onchange = e => { S.sig = e.target.value; };
 $('subdiv').onchange = e => { S.sub = +e.target.value; };
+const setView = v => { S.view = v; syncUI(); saveSettings(); };
+$('vTrack').onclick = () => setView('track');
+$('vStaff').onclick = () => setView('staff');
 $('mute').onchange = e => { S.mute = e.target.value; saveSettings(); };
 $('accent').onchange = e => { S.accent = e.target.checked; saveSettings(); };
 $('vol').oninput = e => { S.vol = +e.target.value; if (S.master) S.master.gain.value = S.vol; saveSettings(); };
