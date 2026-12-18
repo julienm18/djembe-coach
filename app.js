@@ -27,6 +27,17 @@ const EXERCISES = [
   { id: 'i9', group: 'Indépendance des mains', name: 'Niv. 9 — Ostinato + syncopes', desc: 'G garde les noires (Basse) sans bouger, D place des syncopes (Claquée)', sig: '4/4', sub: 4,
     notes: [{t:0,type:'bass',hand:'G'},{t:1,type:'bass',hand:'G'},{t:1.5,type:'tone',hand:'D'},{t:2,type:'bass',hand:'G'},
             {t:2.75,type:'tone',hand:'D'},{t:3,type:'bass',hand:'G'},{t:3.5,type:'tone',hand:'D'}] },
+  // --- Avancé
+  { id: 'a10', group: 'Avancé', name: 'Niv. 10 — Contretemps', desc: 'Frappe uniquement sur les « & », le clic reste sur les temps', sig: '4/4', sub: 1,
+    notes: [.5,1.5,2.5,3.5].map((t,i) => ({ t, type: 'tone', hand: i % 2 ? 'G' : 'D' })) },
+  { id: 'a11', group: 'Avancé', name: 'Niv. 11 — Fill sur 2 temps', desc: '3 mesures de groove, puis un fill en doubles croches sur 3 et 4', sig: '4/4', sub: 2,
+    bars: [0,0,0].map(() => [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}])
+      .concat([[{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},
+        ...[0,1,2,3,4,5,6,7].map(i => ({ t: 2 + i / 4, type: i < 4 ? 'tone' : 'bass', hand: i % 2 ? 'G' : 'D', kit: [i < 4 ? 'sn' : 'tom'] }))]]) },
+  { id: 'a12', group: 'Avancé', name: 'Niv. 12 — Shuffle', desc: 'Croches ternaires « Poum… ta » : 1er et 3e triolet, Basse sur 1 et 3', sig: '4/4', sub: 3,
+    notes: [0,1,2,3].flatMap(b => [{ t: b, type: b % 2 ? 'tone' : 'bass', hand: 'D' }, { t: b + 2/3, type: 'tone', hand: 'G' }]) },
+  { id: 'a13', group: 'Avancé', name: 'Niv. 13 — Tempo qui accélère', desc: 'Groove Poum-Tchak, +1 BPM à chaque mesure jusqu’à 120', sig: '4/4', sub: 1, accel: { step: 1, max: 120 },
+    notes: [{t:0,type:'bass',hand:'D'},{t:1,type:'tone',hand:'G'},{t:2,type:'bass',hand:'D'},{t:3,type:'tone',hand:'G'}] },
   { id: 'free', group: 'Libre', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
 ];
 
@@ -69,7 +80,8 @@ function click(time, level) {            // level : 2 = accent mesure, 1 = temps
 const beatsPerMeasure = () => S.sig === '6/8' ? 6 : 4;
 const beatDur = () => 60 / S.bpm;        // 6/8 : le BPM compte les croches
 
-function currentPattern() {
+function currentPattern(idx = 1) {
+  if (S.ex.bars) return S.ex.bars[(idx - 1) % S.ex.bars.length];   // motif sur plusieurs mesures
   if (S.ex.id !== 'free') return S.ex.notes;
   const n = beatsPerMeasure() * S.sub, out = [];
   for (let i = 0; i < n; i++) out.push({ t: i / S.sub, type: 'any', hand: i % 2 ? 'G' : 'D' });
@@ -89,7 +101,9 @@ function scheduler() {
   }
 }
 function scheduleMeasure(t0) {
-  const bd = beatDur(), bpm = beatsPerMeasure(), idx = S.measureIdx++;
+  const idx = S.measureIdx++;
+  if (S.ex.accel && idx > 1) { S.bpm = Math.min(S.ex.accel.max, S.bpm + S.ex.accel.step); syncUI(); }  // accélération auto
+  const bd = beatDur(), bpm = beatsPerMeasure();
   const countIn = idx === 0;
   const [on, off] = S.mute.split(':').map(Number);          // ex. 3:1 = 3 mesures avec clic, 1 muette
   const muted = !countIn && off > 0 && (idx - 1) % (on + off) >= on;
@@ -102,7 +116,7 @@ function scheduleMeasure(t0) {
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
   const m = { idx, start: t0, end: t0 + bpm * bd, bpm: S.bpm, countIn, muted, notes: [] };
-  const pat = currentPattern();
+  const pat = currentPattern(idx);
   if (!countIn) pat.forEach((p, i) => {
     const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
     const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit };
@@ -199,8 +213,8 @@ function onHit(rawTime, kind, fromMic) {
   updateTrend();
 }
 function currentSubMin() {               // plus petit écart entre notes, en temps
-  const p = currentPattern(); let m = 1;
-  for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
+  let m = 1;
+  for (const p of S.ex.bars || [currentPattern()]) for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
   return 1 / m;
 }
 function popup(label, color, detail) { S.popups.push({ label, color, detail, at: performance.now() }); if (S.popups.length > 4) S.popups.shift(); }
@@ -225,7 +239,7 @@ function checkMeasures(now) {
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
     $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
-    if (S.streak >= 8 && S.ex.id !== 'free' && S.bpm < 90 && !$('dlgLevel').open) {
+    if (S.streak >= 8 && S.ex.id !== 'free' && !S.ex.accel && S.bpm < 90 && !$('dlgLevel').open) {
       S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
     }
   }
@@ -243,13 +257,14 @@ function start() {
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [] });
   S.nextMeasureTime = ctx.currentTime + .15;
-  S.running = true;
+  S.running = true; S.bpmStart = S.bpm;
   S.timer = setInterval(scheduler, 25); scheduler();
   $('btnStart').textContent = '■ Arrêter';
   $('hudStreak').textContent = '0/8'; $('hudAcc').textContent = '—'; $('hudTrend').textContent = '—';
 }
 function stop() {
   S.running = false; clearInterval(S.timer);
+  if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => S.master.gain.value = S.vol, 150); }
   $('btnStart').textContent = '▶ Démarrer';
   recordSession();
@@ -433,7 +448,7 @@ function showSummary() {
       <div><b>±${spread.toFixed(0)} ms</b><span>régularité</span></div>
       <div><b>${S.sessionScores.length}</b><span>mesures · ${mins} min</span></div>
     </div>
-    <p class="sum-sub">${S.ex.name} · ${[...new Set(L.map(n => n.bpm))].join(' → ')} BPM</p>
+    <p class="sum-sub">${S.ex.name} · ${(b => b.length > 3 ? b[0] + ' → ' + b[b.length - 1] : b.join(' → '))([...new Set(L.map(n => n.bpm))])} BPM</p>
     <h4>Conseils</h4><ul class="tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
     <h4>Répartition</h4>${dist}
     <h4>Écarts au clic</h4>${histo}
@@ -466,7 +481,7 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
     const X = x(n.time); if (X < -20 || X > W + 20) continue;
     if (n.strong) { g.strokeStyle = ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X - sp * .9, y0); g.lineTo(X - sp * .9, y0 + 4 * sp); g.stroke(); }
     const m = S.measures.find(mm => mm.idx === n.measure);
-    const beat = m ? Math.round((n.time - m.start) / beatDur()) + 1 : '';
+    const beat = m ? Math.round((n.time - m.start) / (60 / m.bpm)) + 1 : '';
     g.fillStyle = '#8b95a3'; g.fillText(beat, X, y0 - sp * 4.2);
   }
   // clé de percussion + signature (fixes, à gauche)
@@ -487,11 +502,11 @@ function drawStaff({ now, x, W, H, hitX, sp, y0, yTone, yBass, yAny }) {
   // notes visibles, groupées pour les ligatures
   const vis = S.notes.filter(n => !n.grid && !(n.muted && !n.result)).filter(n => { const X = x(n.time); return X > BOX + 8 && X < W + 40; });
   const stemTop = y0 - sp * 2.6, groups = new Map();
-  const beams = n => n.sig === '6/8' ? (n.dur <= .5 ? 2 : 1) : (n.dur >= 1 ? 0 : n.dur >= .5 ? 1 : 2);
+  const beams = n => n.sig === '6/8' ? (n.dur <= .5 ? 2 : 1) : (n.dur >= 1 ? 0 : n.dur >= .3 ? 1 : 2);
   for (const n of vis) {
     const X = x(n.time);
     const kit = n.kit || [n.type === 'bass' ? 'bd' : n.type === 'tone' ? 'sn' : 'hh'];
-    const KY = { hh: yAny, sn: yTone, bd: yBass }, KC = { hh: ink, sn: '#4dabf7', bd: '#da77f2' };
+    const KY = { hh: yAny, sn: yTone, tom: (yTone + yBass) / 2, bd: yBass }, KC = { hh: ink, sn: '#4dabf7', tom: '#b197fc', bd: '#da77f2' };
     let y = 0;
     for (const k of kit) {                                    // une tête par instrument joué ensemble
       const ky = KY[k], col = n.result ? n.result.color : KC[k]; y = Math.max(y, ky);
