@@ -63,7 +63,7 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
   calib: null, levelOffered: false,
 };
 
@@ -73,7 +73,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -82,6 +82,7 @@ function ensureCtx() {
   S.ctx = ctx;
   S.master = ctx.createGain(); S.master.gain.value = S.vol; S.master.connect(ctx.destination);
   S.accBus = ctx.createGain(); S.accBus.gain.value = S.accVol; S.accBus.connect(ctx.destination);   // accompagnement
+  S.djBus = ctx.createGain(); S.djBus.gain.value = S.djVol; S.djBus.connect(ctx.destination);       // djembé (guide, écoute, pads)
   return ctx;
 }
 // Sons de clic synthétisés (aucun fichier audio). level : 2 = accent mesure, 1 = temps, 0 = subdivision
@@ -140,10 +141,65 @@ const INSTR = {
     g.gain.exponentialRampToValueAtTime(.001, t + .45); o.start(t); o.stop(t + .5);
   },
 };
+// ---------- Sons du djembé et des dunun (synthèse : membrane = sinus à hauteur qui retombe + attaque bruitée) ----------
+function drumHit(ctx, t, bus, { f0, f1, dec, peak, noiseF, noiseQ = 1, noiseAmt = 0, noiseDec = .03, partials = [] }) {
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dec * .5);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
+  o.connect(g).connect(bus); o.start(t); o.stop(t + dec + .02);
+  for (const [r, a, d] of partials) {                       // harmoniques inharmoniques de la peau
+    const p = ctx.createOscillator(), pg = ctx.createGain(); p.frequency.value = f1 * r;
+    pg.gain.setValueAtTime(0, t); pg.gain.linearRampToValueAtTime(peak * a, t + .002); pg.gain.exponentialRampToValueAtTime(.0001, t + d);
+    p.connect(pg).connect(bus); p.start(t); p.stop(t + d + .02);
+  }
+  if (noiseAmt) {
+    const n = noise(ctx), f = ctx.createBiquadFilter(), ng = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = noiseF; f.Q.value = noiseQ;
+    ng.gain.setValueAtTime(noiseAmt * peak, t); ng.gain.exponentialRampToValueAtTime(.0001, t + noiseDec);
+    n.connect(f).connect(ng).connect(bus); n.start(t); n.stop(t + noiseDec + .02);
+  }
+}
+Object.assign(INSTR, {
+  // djembé (v = volume 0..1)
+  djBass(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 110, f1: 68, dec: .42, peak: .95 * v, noiseF: 300, noiseAmt: .5, noiseDec: .03, partials: [[1.6, .2, .15]] }); },
+  djTone(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 380, f1: 330, dec: .2, peak: .55 * v, noiseF: 1200, noiseQ: 1.2, noiseAmt: .6, noiseDec: .025, partials: [[1.59, .45, .12], [2.14, .2, .07]] }); },
+  djSlap(ctx, t, v = 1) { drumHit(ctx, t, S.djBus, { f0: 520, f1: 450, dec: .07, peak: .35 * v, noiseF: 2600, noiseQ: .9, noiseAmt: 2.2, noiseDec: .07, partials: [[2.3, .4, .04], [3.1, .3, .03]] }); },
+  // ensemble traditionnel (sur le bus d'accompagnement)
+  dundun(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 95, f1: 55, dec: .5, peak: .9, noiseF: 200, noiseAmt: .4, noiseDec: .04 }); },
+  sangban(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 130, f1: 88, dec: .38, peak: .7, noiseF: 300, noiseAmt: .35, noiseDec: .03 }); },
+  kenkeni(ctx, t) { drumHit(ctx, t, S.accBus, { f0: 180, f1: 135, dec: .25, peak: .55, noiseF: 500, noiseAmt: .3, noiseDec: .02 }); },
+  bell(ctx, t) {                                            // cloche de dunun : deux partiels métalliques
+    const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = 3;
+    g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.0001, t + .18); f.connect(g).connect(S.accBus);
+    osc(ctx, 'square', 1180, t, .2, f); osc(ctx, 'square', 1730, t, .2, f);
+  },
+});
+// Accompagnements de dunun simplifiés (o = frappe, x = cloche, . = silence ; une case = une croche)
+const DUNUN = {
+  t1: { dundun: 'o..o....', sangban: '....o.o.', kenkeni: '.o.o.o.o', bell: 'x.x.x.x.' },   // Kuku
+  t2: { dundun: 'o.....o.', sangban: '..o.o...', kenkeni: 'o.o.o.o.', bell: 'x.xx.xx.' },   // Djole
+  t3: { dundun: 'o.....', sangban: '...o.o', kenkeni: '.o.o.o', bell: 'x.xx.x' },           // Soli (6/8)
+  t4: { dundun: 'o...o...', sangban: '..o...o.', kenkeni: '.o.o.o.o', bell: 'x.x.x.x.' },   // Kassa
+  '4/4': { dundun: 'o...o...', sangban: '..o...o.', kenkeni: '.o.o.o.o', bell: 'x.x.x.x.' },
+  '6/8': { dundun: 'o..o..', sangban: '.o..o.', kenkeni: '..o..o', bell: 'x.xx.x' },
+};
+function queueDunun(t0, bd) {
+  const pat = DUNUN[S.ex.id] || DUNUN[S.sig] || DUNUN['4/4'], step = S.sig === '6/8' ? bd : bd / 2;
+  for (const [inst, str] of Object.entries(pat)) [...str].forEach((c, i) => { if (c !== '.') S.clickQ.push({ t: t0 + i * step, inst }); });
+}
+// Piste guide : volume selon la mesure (s'efface progressivement en mode « fade »)
+function guideGain(idx) {
+  if (S.demo) return 1;
+  if (S.guide === '0' || (S.micOn && !S.guideMic)) return 0;   // le micro entendrait le guide sans casque
+  if (S.guide === 'on') return .8;
+  return [.8, .8, .8, .8, .5, .5, .5, .5, .25, .25, .25, .25][idx - 1] || 0;
+}
+const djInst = p => p.type === 'bass' ? 'djBass' : (p.kit || []).includes('sn') && p.type !== 'bass' && S.ex.group === 'Rythmes traditionnels' ? 'djSlap' : 'djTone';
+
 // Grille d'accords (une par mesure) : La m – Ré m – Mi – La m (fréquences de basse)
 const PROG = [55, 73.42, 82.41, 55];
 function queueAccomp(t0, bd, beats, idx) {
   const q = (t, inst, f) => S.clickQ.push({ t, inst, f });
+  if (S.accomp === 'dunun') return queueDunun(t0, bd);
   const root = PROG[(idx - 1) % PROG.length], drums = S.accomp !== 'bass', bassOn = S.accomp !== 'drums';
   if (S.sig === '6/8') {                                    // 6/8 : caisse claire sur 4, basse sur 1 et 4
     for (let b = 0; b < 6; b++) { if (drums) q(t0 + b * bd, 'hat', 0); }
@@ -216,7 +272,10 @@ function scheduleMeasure(t0) {
     const dur = (i + 1 < pat.length ? pat[i + 1].t : bpm) - p.t;
     const n = { time: t0 + p.t * bd, type: p.type, hand: p.hand, measure: idx, result: null, pos: p.t, muted, dur, sig: S.sig, kit: p.kit };
     m.notes.push(n); S.notes.push(n);
+    const gv = muted ? 0 : guideGain(idx);
+    if (gv > 0) S.clickQ.push({ t: n.time, inst: djInst(p), f: gv });
   });
+  S.clickQ.sort((a, b) => a.t - b.t);
   S.measures.push(m);
   S.nextMeasureTime = m.end;
 }
@@ -295,6 +354,7 @@ function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, 
 // ---------- Jugement des frappes ----------
 const WIN = .15;                         // fenêtre max de rattachement (s)
 function onHit(rawTime, kind, fromMic) {
+  if (S.demo) return;
   if (!S.ctx) return;
   const t = rawTime - S.latency / 1000 - (fromMic ? 0 : 0);
   S.flashes.push({ kind: kind || 'any', at: performance.now() });
@@ -339,6 +399,7 @@ function updateTrend() {
 
 // Bilan de mesure : appelé dans la boucle d'affichage
 function checkMeasures(now) {
+  if (S.demo) { const m = S.measures.find(m => m.idx === 2); if (m && now > m.end + .3) stop(); return; }
   for (const m of S.measures) {
     if (m.done || m.countIn || now < m.end + WIN) continue;
     m.done = true;
@@ -371,13 +432,13 @@ function start() {
   updateGameHud();
   S.nextMeasureTime = ctx.currentTime + .15;
   S.loopTarget = 0;
-  if (S.loop.on && !S.ex.accel) {                             // mode boucle : on démarre plus lent que l'objectif
+  if (S.loop.on && !S.ex.accel && !S.demo) {                             // mode boucle : on démarre plus lent que l'objectif
     S.loopTarget = S.bpm; S.loopClean = 0; S.loopDone = false;
     S.bpm = Math.max(50, S.bpm - S.loop.drop); syncUI();
   }
   S.running = true; S.bpmStart = S.bpm;
   S.timer = setInterval(scheduler, 25); scheduler();
-  $('btnStart').textContent = '■ Arrêter';
+  $(S.demo ? 'btnListen' : 'btnStart').textContent = '■ Arrêter';
   $('hudStreak').textContent = '0/8'; $('hudAcc').textContent = '—'; $('hudTrend').textContent = '—';
 }
 function stop() {
@@ -386,6 +447,7 @@ function stop() {
   if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); S.accBus.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => { S.master.gain.value = S.vol; S.accBus.gain.value = S.accVol; }, 150); }
   $('btnStart').textContent = '▶ JOUER';
+  if (S.demo) { S.demo = false; $('btnListen').textContent = '👂 Écouter'; FX.judge = null; return; }
   const unlockedBefore = campUnlocked();
   recordSession();
   S.unlockMsg = campUnlockMsg(unlockedBefore);
@@ -841,7 +903,7 @@ function renderExList() {
       e.onclick = ev => { ev.stopPropagation(); openEditor(ex.custom); }; b.prepend(e);
     }
     if (ex === S.ex) b.classList.add('sel');
-    b.onclick = () => { const was = S.running; if (was) stop(); S.ex = ex; if (ex.sig) { S.sig = ex.sig; S.sub = ex.sub; } syncUI(); renderExList(); if (was) start(); };
+    b.onclick = () => { const was = S.running; if (was) stop(); S.ex = ex; autoDunun(ex); if (ex.sig) { S.sig = ex.sig; S.sub = ex.sub; } syncUI(); renderExList(); if (was) start(); };
     $('exList').appendChild(b);
   });
   $('exList').appendChild(nb);
@@ -1027,7 +1089,7 @@ $('dashClose').onclick = () => $('dlgDash').close();
 $('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
 
 // Pads tactiles & clavier (entraînement sans micro, ou test)
-const tap = kind => { ensureCtx(); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
+const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, 1); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
 const padDown = kind => e => { e.preventDefault(); tap(kind); };
 $('padTone').addEventListener('pointerdown', padDown('tone'));
 $('padBass').addEventListener('pointerdown', padDown('bass'));
@@ -1285,7 +1347,7 @@ function campUnlockMsg(before) {
 function campGo(id) {
   const ex = EXERCISES.find(e => e.id === id); if (!ex) return;
   if (S.running) stop();
-  S.ex = ex; S.sig = ex.sig; S.sub = ex.sub; if (ex.bpm) S.bpm = ex.bpm;
+  S.ex = ex; autoDunun(ex); S.sig = ex.sig; S.sub = ex.sub; if (ex.bpm) S.bpm = ex.bpm;
   ['dlgCamp', 'dlgSum'].forEach(d => $(d).open && $(d).close());
   syncUI(); renderExList(); saveSettings();
   document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1312,4 +1374,17 @@ function renderCamp() {
 }
 $('btnCamp').onclick = () => { renderCamp(); $('dlgCamp').showModal(); setTimeout(() => document.querySelector('.camp-node.cur')?.scrollIntoView({ block: 'center' }), 50); };
 $('campClose').onclick = () => $('dlgCamp').close();
+
+// ---------- Djembé : écoute, piste guide, réglages ----------
+function autoDunun(ex) {           // rythmes traditionnels : l'accompagnement passe à l'ensemble dunun (si un accompagnement est actif)
+  if (ex.group === 'Rythmes traditionnels' && S.accomp !== '0' && S.accomp !== 'dunun') { S.accomp = 'dunun'; $('accomp').value = 'dunun'; saveSettings(); }
+}
+$('btnListen').onclick = () => {
+  if (S.running) { stop(); return; }
+  S.demo = true; start();
+};
+$('guide').value = S.guide; $('guideMic').checked = S.guideMic; $('djVol').value = S.djVol;
+$('guide').onchange = e => { S.guide = e.target.value; saveSettings(); };
+$('guideMic').onchange = e => { S.guideMic = e.target.checked; saveSettings(); };
+$('djVol').oninput = e => { S.djVol = +e.target.value; if (S.djBus) S.djBus.gain.value = S.djVol; saveSettings(); };
 

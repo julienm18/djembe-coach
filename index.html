@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -57,6 +57,7 @@
     </div>
     <div class="transport">
       <button id="btnStart" class="big primary">▶ JOUER</button>
+      <button id="btnListen" class="big listen">👂 Écouter</button>
       <button id="btnMic" class="big">🎤 Micro</button>
     </div>
   </section>
@@ -83,8 +84,12 @@
     <label class="row">Son du clic
       <select id="clickSound"><option value="bip">Bip électronique</option><option value="bois">Bois (wood-block)</option><option value="cloche">Cloche (cowbell)</option><option value="charleston">Charleston</option><option value="clave">Clave</option><option value="none">Aucun clic (accompagnement seul)</option></select></label>
     <label class="row">Accompagnement
-      <select id="accomp"><option value="0">Aucun (clic seul)</option><option value="drums">Groove batterie</option><option value="bass">Ligne de basse</option><option value="full">Batterie + basse</option></select></label>
+      <select id="accomp"><option value="0">Aucun (clic seul)</option><option value="drums">Groove batterie</option><option value="bass">Ligne de basse</option><option value="full">Batterie + basse</option><option value="dunun">Ensemble dunun + cloche</option></select></label>
     <label class="row">Volume accompagnement <input type="range" id="accVol" min="0" max="1" step="0.05" value="0.6"></label>
+    <label class="row">Piste guide djembé
+      <select id="guide"><option value="0">Désactivée</option><option value="on">Toujours</option><option value="fade">S'efface peu à peu</option></select></label>
+    <label class="row check"><input type="checkbox" id="guideMic"> Garder le guide avec le micro (casque obligatoire)</label>
+    <label class="row">Volume djembé <input type="range" id="djVol" min="0" max="1" step="0.05" value="0.8"></label>
     <label class="row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
     <label class="row check"><input type="checkbox" id="fxOn" checked> Effets visuels (particules, combo)</label>
@@ -196,6 +201,6 @@
   <div class="dlg-actions"><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

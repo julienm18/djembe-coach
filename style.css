@@ -246,3 +246,7 @@ th{color:var(--mut);font-weight:500}
 .camp-unlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:linear-gradient(90deg,#3a2a10,#151838);border:1px solid var(--gold);font-family:var(--font-game)}
 .camp-unlock button{margin-left:auto}
 .camp-note{margin-top:12px;padding:8px 12px;border:1px dashed var(--line);color:var(--mut);font-size:.88rem}
+
+/* Bouton Écouter */
+.transport button.listen{background:linear-gradient(#0f3a3a,#0a2226);border-color:var(--cyan);color:#7ff5ea}
+@media (max-width:640px){ .transport{gap:6px} .transport button.big{font-size:.95rem;padding:14px 6px} }
