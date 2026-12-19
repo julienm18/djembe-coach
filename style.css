@@ -266,3 +266,4 @@ th{color:var(--mut);font-weight:500}
 input.num{width:80px;font-size:16px;background:#0a0c1e;border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center;color:var(--txt)}
 .songbtns{flex-wrap:wrap;margin:6px 0}.songbtns button{flex:1}
 .warnbox{background:#3a280a;border:1px solid #7a5418;color:#ffd8a0;padding:8px 10px;border-radius:8px}
+.banner[hidden]{display:none}

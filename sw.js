@@ -1,5 +1,5 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne), cache en secours (hors ligne).
-const CACHE = 'djembe-coach-v2';
+const CACHE = 'djembe-coach-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 

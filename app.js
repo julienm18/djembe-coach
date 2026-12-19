@@ -113,7 +113,7 @@ const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.
 
 // ---------- Audio ----------
 function ensureCtx() {
-  if (S.ctx) { if (S.ctx.state === 'suspended') S.ctx.resume(); return S.ctx; }
+  if (S.ctx) { if (S.ctx.state !== 'running' && S.ctx.state !== 'closed') S.ctx.resume(); return S.ctx; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   S.ctx = ctx;
   S.out = ctx.createDynamicsCompressor();                       // limiteur : évite la saturation quand morceau + djembé + clic s'additionnent
@@ -382,7 +382,7 @@ registerProcessor('onset', Onset);`;
 
 async function toggleMic() {
   if (S.micOn) {
-    S.micStream.getTracks().forEach(t => t.stop()); S.micNode.disconnect(); S.micOn = false;
+    S.micStream.getTracks().forEach(t => t.stop()); S.micNode.disconnect(); S.micOn = false; $('headphones').hidden = true;
     $('btnMic').classList.remove('on'); $('btnMic').textContent = '🎤 Activer le micro'; return;
   }
   const ctx = ensureCtx();
@@ -409,6 +409,7 @@ async function toggleMic() {
     };
     src.connect(node);          // pas connecté à la sortie : pas de retour son
     S.micStream = stream; S.micNode = node; S.micOn = true;
+    if (!store.hideBanner) $('headphones').hidden = false;
     sendDetector();
     $('btnMic').classList.add('on'); $('btnMic').textContent = '🎤 Micro actif';
   } catch (err) {
@@ -497,6 +498,11 @@ function checkMeasures(now) {
 // ---------- Transport ----------
 function start() {
   const ctx = ensureCtx();
+  if (ctx.state !== 'running') {                       // iPhone / Android : l'audio peut rester en pause → horloge figée, rien ne défile
+    unlockAudio();
+    if (!start.retry) { start.retry = true; ctx.resume().then(() => { start.retry = false; if (ctx.state === 'running') start(); else showSoundHelp(); }); setTimeout(() => { if (start.retry) { start.retry = false; showSoundHelp(); } }, 1500); }
+    return;
+  }
   if (S.songOn && S.song && !S.demo && +S.songNotes) { const se = songExercise(); if (se) { S.exPrev = S.ex; S.ex = se; } }
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
@@ -1021,7 +1027,7 @@ function draw() {
   if (!S.running && !S.calib) {
     g.textAlign = 'center'; g.font = '700 18px Oxanium,sans-serif'; g.fillStyle = '#ffdf8e';
     g.fillText('▶ APPUIE SUR JOUER', W / 2, H / 2 - 8);
-    g.font = '500 13px Inter,sans-serif'; g.fillStyle = '#8e93c0'; g.fillText('1 mesure de décompte, puis frappe sur les cibles', W / 2, H / 2 + 16); g.textAlign = 'left';
+    g.font = '500 13px Inter,sans-serif'; g.fillStyle = '#8e93c0'; g.fillText('Puis tape sur la piste, les pads ou F / J', W / 2, H / 2 + 16); g.fillText('Pas besoin de micro ni de casque pour commencer', W / 2, H / 2 + 34); g.textAlign = 'left';
   }
 }
 
@@ -1251,11 +1257,14 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 addEventListener('appinstalled', () => { $('btnInstall').hidden = true; installEvt = null; });
 const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isSafariMac = !isIOS && /Safari/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua);
-if (!standalone && (isIOS || isSafariMac)) $('btnInstall').hidden = false;   // pas d'invite automatique : on explique
+if (!standalone) $('btnInstall').hidden = false;   // toujours proposé : invite automatique si possible, sinon explications   // pas d'invite automatique : on explique
 $('btnInstall').onclick = async () => {
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('btnInstall').hidden = true; return; }
-  $('installBody').innerHTML = isIOS
-    ? `<p>Sur iPhone / iPad, dans <b>Safari</b> :</p><ol><li>Touche le bouton <b>Partager</b> (carré avec une flèche).</li><li>Choisis <b>Sur l'écran d'accueil</b>.</li><li>Touche <b>Ajouter</b>.</li></ol>`
+  const isAndroid = /Android/.test(ua);
+  $('installBody').innerHTML = isAndroid
+    ? `<p>Sur Android, dans <b>Chrome</b> :</p><ol><li>Touche le menu <b>⋮</b> en haut à droite.</li><li>Choisis <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li><li>Confirme : l'icône apparaît avec tes applis.</li></ol><p class="hint">Samsung Internet : menu ☰ → Ajouter la page à → Écran d'accueil. Firefox : menu ⋮ → Installer.</p>`
+    : isIOS
+    ? `<p>Sur iPhone / iPad, dans <b>Safari</b> :</p><ol><li>Touche le bouton <b>Partager</b> (carré avec une flèche).</li><li>Choisis <b>Sur l'écran d'accueil</b>.</li><li>Touche <b>Ajouter</b>.</li></ol><p class="hint">Il faut ouvrir la page dans <b>Safari</b> (ou Chrome sur iOS 16.4 et plus, menu Partager). Depuis l'aperçu d'une autre appli (Messenger, Instagram…), ouvre d'abord le lien dans Safari.</p>`
     : `<p>Sur Mac, dans <b>Safari</b> :</p><ol><li>Menu <b>Fichier</b> → <b>Ajouter au Dock…</b></li><li>Clique sur <b>Ajouter</b>.</li></ol><p class="hint">Avec Chrome ou Edge, le bouton Installer ouvre directement l'installation.</p>`;
   $('dlgInstall').showModal();
 };
@@ -1460,7 +1469,7 @@ function gameMiss() {
   FX.miss = 1;
 }
 $('fxOn').onchange = e => { S.fx = e.target.checked; saveSettings(); };
-if (store.hideBanner) $('headphones').hidden = true;
+$('headphones').hidden = true;                      // n'apparaît qu'avec le micro (voir toggleMic)
 $('bannerClose').onclick = () => { $('headphones').hidden = true; store.hideBanner = true; saveStore(); };
 S.score = S.score || 0; S.combo = S.combo || 0;
 renderPlayer(); updateGameHud(); syncUI(); renderExList();
@@ -1983,3 +1992,33 @@ function songExercise() {
 $('songNotes').value = S.songNotes; $('songSig').value = S.songSig;
 $('songNotes').onchange = e => { S.songNotes = e.target.value; saveSettings(); };
 $('songSig').onchange = e => { S.songSig = e.target.value; saveSettings(); };
+
+// ---------- Son sur téléphone : déverrouillage au premier toucher, mode silencieux iPhone ----------
+function unlockAudio() {
+  const ctx = ensureCtx();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // iPhone : joue même en mode silencieux
+  try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch {}
+  if (ctx.state !== 'running') ctx.resume();
+}
+['pointerdown', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, function once() { unlockAudio(); removeEventListener(ev, once, true); }, true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ctx && S.ctx.state !== 'running') S.ctx.resume(); });
+function showSoundHelp() {
+  $('installBody').innerHTML = `<p><b>Le son n'a pas démarré.</b></p><ol>
+    <li>Monte le <b>volume</b> du téléphone.</li>
+    <li>iPhone : désactive le <b>mode silencieux</b> (bouton sur le côté ou Centre de contrôle).</li>
+    <li>Touche une fois l'écran puis ▶ JOUER à nouveau.</li>
+    <li>Ouvre la page dans <b>Safari</b> ou <b>Chrome</b>, pas dans l'aperçu d'une autre appli.</li></ol>`;
+  $('dlgInstall').showModal();
+}
+
+// ---------- Jouer en touchant la piste (souris ou doigt) : couloir le plus proche ----------
+$('track').addEventListener('pointerdown', e => {
+  if (!S.running) return;
+  e.preventDefault();
+  const y = e.clientY - $('track').getBoundingClientRect().top, L = FX.lanes;
+  const cands = [['tone', L.tone], ['bass', L.bass]];
+  if (S.ex.feet && S.feetMode === 'score') cands.push(['hhf', L.hhf], ['kick', L.kick]);
+  const [kind] = cands.reduce((a, c) => Math.abs(c[1] - y) < Math.abs(a[1] - y) ? c : a);
+  if (kind === 'kick' || kind === 'hhf') footTap(kind); else tap(kind);
+});
+
