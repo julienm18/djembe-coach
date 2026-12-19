@@ -530,7 +530,7 @@ function stop() {
   if (S.demo) { S.demo = false; $('btnListen').textContent = '👂 Écouter'; FX.judge = null; return; }
   const unlockedBefore = campUnlocked();
   recordSession();
-  S.unlockMsg = campUnlockMsg(unlockedBefore);
+  S.unlockMsg = goalCheck() + campUnlockMsg(unlockedBefore);
   if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
   saveStore();
   showSummary();
@@ -2116,3 +2116,97 @@ $('wzBody').onclick = async e => {
 $('wzClose').onclick = () => { store.welcomed = true; saveStore(); if (S.wiz) S.wiz = null; $('dlgWelcome').close(); };
 $('btnHelp').onclick = () => { wzStep(0); $('dlgWelcome').showModal(); };
 if (!store.welcomed && !(store.history && Object.keys(store.history).length)) { wzStep(0); $('dlgWelcome').showModal(); }
+
+// ---------- (Q) Programme 30 jours + (D) Défi du jour ----------
+// Chaque jour : [titre, [[exercice, tempo, % visé], …]]
+const PROGRAM = [
+  ['Trouver la pulsation', [['n1', 60, 75], ['n1', 70, 75]]],
+  ['Premier groove', [['n1', 70, 85], ['n2', 60, 75]]],
+  ['Poum-Tchak solide', [['n2', 65, 85], ['n3', 60, 75]]],
+  ['Les croches', [['n3', 65, 85], ['n2', 70, 85]]],
+  ['Le break', [['n4', 60, 75], ['n3', 70, 85]]],
+  ['Le ternaire', [['n5', 60, 75], ['n4', 65, 85]]],
+  ['Bilan semaine 1', [['n2', 75, 85], ['n4', 70, 85], ['n5', 65, 85]]],
+  ['Contretemps', [['i6', 60, 75], ['n3', 75, 85]]],
+  ['Mains séparées', [['i7', 60, 75], ['i6', 65, 85]]],
+  ['Groove funky', [['i8', 60, 75], ['i7', 65, 85]]],
+  ['Indépendance', [['i9', 60, 75], ['i8', 65, 85]]],
+  ['Coups simples', [['r1', 60, 80], ['i9', 65, 85]]],
+  ['Double coup', [['r2', 60, 75], ['r1', 70, 85]]],
+  ['Bilan semaine 2', [['i6', 75, 85], ['i8', 70, 85], ['r2', 65, 85]]],
+  ['Paradiddle', [['r3', 55, 75], ['r1', 75, 85]]],
+  ['Rudiments suite', [['r4', 55, 75], ['r3', 60, 85]]],
+  ['Accents', [['r5', 55, 75], ['r4', 60, 85]]],
+  ['Le flam', [['r6', 55, 75], ['r5', 60, 85]]],
+  ['Vers la batterie', [['a10', 60, 75], ['r3', 70, 85]]],
+  ['Groove avancé', [['a11', 60, 75], ['a10', 65, 85]]],
+  ['Bilan semaine 3', [['a10', 70, 85], ['a11', 65, 85], ['r6', 65, 85]]],
+  ['Fills', [['a12', 60, 75], ['a11', 70, 85]]],
+  ['Polyrythmie', [['a13', 60, 75], ['a12', 65, 85]]],
+  ['Premier pied', [['f1', 55, 75], ['a13', 65, 85]]],
+  ['Pied et mains', [['f2', 55, 75], ['f1', 60, 85]]],
+  ['Groove 4 membres', [['f3', 55, 75], ['f2', 60, 85]]],
+  ['Charleston au pied', [['f4', 55, 75], ['f5', 55, 75]]],
+  ['Rythmes du monde', [['t1', 70, 75], ['t2', 70, 75], ['f6', 55, 75]]],
+  ['Ensemble africain', [['t3', 75, 75], ['t4', 75, 75], ['f3', 65, 85]]],
+  ['🏆 Examen final', [['n4', 85, 85], ['i8', 80, 85], ['r3', 80, 85], ['f3', 70, 85]]],
+];
+const exName = id => EXERCISES.find(e => e.id === id)?.name || id;
+const PG = () => store.prog = store.prog || { t: {}, days: {} };
+const dayDone = d => PROGRAM[d][1].every((_, i) => PG().t[`${d}-${i}`]);
+const progDay = () => { let d = 0; while (d < PROGRAM.length - 1 && dayDone(d)) d++; return d; };
+const ymd = off => { const d = new Date(); d.setDate(d.getDate() + off); return localDay(d); };
+function dailyChallenge(day = localDay()) {               // même défi pour tout le monde ce jour-là, parmi tes niveaux ouverts
+  let h = 0; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const open = campPath().slice(0, Math.max(3, campUnlocked()));
+  const ex = open[h % open.length], base = ex.bpm || 60;
+  return { ex: ex.id, bpm: Math.min(120, base + [0, 5, 10][(h >> 4) % 3]), target: [80, 85, 90][(h >> 8) % 3] };
+}
+const DL = () => store.daily = store.daily || { streak: 0, best: 0, last: null, done: {} };
+function streakNow() { const d = DL(); return d.last === localDay() || d.last === ymd(-1) ? d.streak : 0; }
+function goalGo(ex, bpm, tag) { campGo(ex); setBpm(bpm); S.goal = tag; $('dlgProg').open && $('dlgProg').close(); toast(`🎯 Objectif : ${tag.target} % à ${bpm} BPM`, 3500); }
+function goalCheck() {                                      // appelé à la fin de chaque séance
+  if (S.sessionScores.length < 4) return '';
+  const avg = Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / S.sessionScores.length), id = S.ex.id, bpm = S.ex.accel ? (S.reachedBpm || S.bpm) : S.bpm;
+  let msg = '';
+  const dc = dailyChallenge(), D = DL(), today = localDay();
+  if (!D.done[today] && id === dc.ex && bpm >= dc.bpm && avg >= dc.target) {
+    D.done[today] = true; D.streak = D.last === ymd(-1) ? D.streak + 1 : 1; D.last = today; D.best = Math.max(D.best, D.streak);
+    addXP(50); msg += `<div class="camp-unlock">🔥 <b>Défi du jour réussi !</b> Série : ${D.streak} jour${D.streak > 1 ? 's' : ''} · +50 XP</div>`;
+  }
+  const d = progDay();
+  PROGRAM[d][1].forEach(([e, b, t], i) => {
+    const k = `${d}-${i}`;
+    if (!PG().t[k] && e === id && bpm >= b && avg >= t) { PG().t[k] = true; msg += `<div class="camp-note">📅 Jour ${d + 1} : objectif « ${esc(exName(e))} » validé ✔</div>`; }
+  });
+  if (dayDone(d) && !PG().days[d]) { PG().days[d] = today; addXP(30); msg += `<div class="camp-unlock">📅 <b>Jour ${d + 1} terminé !</b> +30 XP${d < PROGRAM.length - 1 ? ` · demain : ${esc(PROGRAM[d + 1][0])}` : ' · programme terminé 🏆'}</div>`; }
+  saveStore(); updateProgBtn(); return msg;
+}
+function renderProg() {
+  const dc = dailyChallenge(), D = DL(), done = D.done[localDay()], st = streakNow(), cur = progDay();
+  $('progBody').innerHTML = `
+    <div class="daily ${done ? 'ok' : ''}"><div><small>🔥 DÉFI DU JOUR · série ${st} j (record ${D.best})</small>
+      <b>${esc(exName(dc.ex))}</b><span>${dc.target} % à ${dc.bpm} BPM</span></div>
+      ${done ? '<em>✔ Réussi</em>' : `<button class="primary" data-go="${dc.ex}" data-bpm="${dc.bpm}" data-t="${dc.target}">▶ Relever</button>`}</div>
+    <h4>📅 Programme 30 jours · jour ${cur + 1}/30</h4>
+    <div class="progdays">${PROGRAM.map((_, d) => `<button data-day="${d}" class="${dayDone(d) ? 'done' : d === cur ? 'cur' : d > cur ? 'lock' : ''}" ${d > cur ? 'disabled' : ''}>${dayDone(d) ? '✔' : d + 1}</button>`).join('')}</div>
+    <div id="progDay"></div>`;
+  showDay(cur);
+}
+function showDay(d) {
+  const [title, tasks] = PROGRAM[d];
+  $('progDay').innerHTML = `<div class="dayhead">Jour ${d + 1} — <b>${esc(title)}</b></div>` + tasks.map(([e, b, t], i) => {
+    const ok = PG().t[`${d}-${i}`];
+    return `<div class="task ${ok ? 'ok' : ''}"><span>${ok ? '✔' : '○'} ${esc(exName(e))}<small>${t} % à ${b} BPM</small></span>${ok ? '' : `<button class="small primary" data-go="${e}" data-bpm="${b}" data-t="${t}">▶</button>`}</div>`;
+  }).join('') + `<p class="hint">Rejoue l'exercice jusqu'à atteindre le % visé (moyenne de la séance, au moins 4 mesures).</p>`;
+  document.querySelectorAll('.progdays button').forEach(b => b.classList.toggle('sel', +b.dataset.day === d));
+}
+$('progBody').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.day) showDay(+b.dataset.day);
+  if (b.dataset.go) goalGo(b.dataset.go, +b.dataset.bpm, { target: +b.dataset.t });
+};
+function updateProgBtn() { const s = streakNow(); $('btnProg').dataset.n = s ? '🔥' + s : ''; $('btnProg').classList.toggle('due', !DL().done[localDay()]); }
+$('btnProg').onclick = () => { renderProg(); $('dlgProg').showModal(); };
+$('progClose').onclick = () => $('dlgProg').close();
+updateProgBtn();

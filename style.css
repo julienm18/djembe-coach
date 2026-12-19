@@ -286,3 +286,21 @@ dialog.wz h3{margin:.2em 0 .4em;font-family:var(--font-game);color:var(--gold2)}
 .wzmsg{margin:10px 0;min-height:1.4em;font-size:1.05rem}
 dialog.wz .x{position:absolute;top:8px;right:8px}
 dialog.wz button.big{width:100%;margin-top:8px}
+/* Programme 30 jours + défi du jour */
+.prog-btn{position:relative}
+.prog-btn[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;bottom:-6px;right:-6px;font-size:.62rem;background:#2a1606;border:1px solid #ff9a3c;border-radius:8px;padding:0 3px;color:#ffb36b}
+.prog-btn.due::before{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ff5d5d;box-shadow:0 0 6px #ff5d5d}
+.daily{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid #ff9a3c;border-radius:12px;background:linear-gradient(90deg,#2a1606,#160c04)}
+.daily small{display:block;color:#ffb36b;font-family:var(--font-game);letter-spacing:.05em}
+.daily b{display:block;font-size:1.05rem}.daily span{font-size:.85rem;opacity:.8}
+.daily.ok{border-color:#3ddc84;background:linear-gradient(90deg,#0b2a18,#07160d)}.daily em{color:#3ddc84;font-style:normal;font-weight:700}
+#dlgProg h4{margin:16px 0 8px;font-family:var(--font-game);color:var(--gold2)}
+.progdays{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+.progdays button{padding:6px 0;font-size:.8rem;min-width:0}
+.progdays .done{background:#0b2a18;border-color:#3ddc84;color:#3ddc84}
+.progdays .cur{border-color:var(--gold);color:var(--gold2)}
+.progdays .lock{opacity:.35}
+.progdays .sel{outline:2px solid var(--cyan)}
+.dayhead{margin:12px 0 6px}
+.task{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid #ffffff1a;border-radius:10px;margin-bottom:6px}
+.task small{display:block;opacity:.7;font-size:.78rem;margin-left:1.2em}.task.ok{opacity:.6}

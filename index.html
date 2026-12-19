@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -28,6 +28,7 @@
   </div>
   <div class="head-actions">
     <button id="btnInstall" class="icon" hidden title="Installer l'appli">📲</button>
+    <button id="btnProg" class="icon prog-btn" title="Programme 30 jours et défi du jour">📅</button>
     <button id="btnCamp" class="icon camp-btn" title="Campagne">🗺️</button>
     <button id="btnDash" class="icon" title="Progrès">📊</button>
     <button id="btnHelp" class="icon" title="Guide de démarrage">❔</button>
@@ -229,6 +230,11 @@
   <div class="dlg-actions"><button id="dashReset" class="ghost">Réinitialiser</button><button id="dashClose" class="big primary">Fermer</button></div>
 </dialog>
 
+<dialog id="dlgProg">
+  <h3>📅 Mon entraînement</h3>
+  <div id="progBody"></div>
+  <div class="dlg-actions"><button id="progClose" class="big">Fermer</button></div>
+</dialog>
 <dialog id="dlgCamp">
   <h3>🗺️ Campagne : du djembé à la batterie</h3>
   <p class="hint">Obtiens <b>2 ★ (85 %)</b> sur un niveau pour débloquer le suivant. La liste d'exercices reste libre pour t'entraîner où tu veux.</p>
@@ -243,6 +249,6 @@
   <div class="dlg-actions"><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
