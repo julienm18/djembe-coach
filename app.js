@@ -484,7 +484,7 @@ function checkMeasures(now) {
     if (S.loopTarget) loopStep(acc);
     $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
     if (S.streak >= 8 && S.ex.id !== 'free' && !S.songPlaying && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
-      S.streak = 0; $('nextBpm').textContent = Math.min(90, S.bpm + 5); $('dlgLevel').showModal();
+      S.streak = 0; const nb = Math.min(90, S.bpm + 5); toast(`🔥 8 mesures à ≥ 88 % ! <button class="small primary" onclick="setBpm(${nb}); toast('Tempo : ${nb} BPM à la prochaine mesure')">Passer à ${nb} BPM</button>`, 6000);
     }
   }
   const cur = S.measures.find(m => now >= m.start && now < m.end);
@@ -1444,11 +1444,14 @@ function addXP(n) {
   if (after > before) {
     const [, name, col] = rankOf(after);
     $('luLevel').textContent = after; $('luRank').textContent = `Rang ${name}`;
-    $('lvlUp').style.setProperty('--rank', col); $('lvlUp').hidden = false; saveStore();
-    clearTimeout(addXP.t); addXP.t = setTimeout(() => $('lvlUp').hidden = true, 2200);
+    saveStore(); toast(`⬆️ Niveau ${after} · Rang ${name}`, 2500);
   }
 }
-$('lvlUp').onclick = () => $('lvlUp').hidden = true;
+// Petit message discret en haut de la piste : ne bloque jamais le jeu
+function toast(html, ms = 3000) {
+  const t = $('toast'); t.innerHTML = html; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);
+}
 function updateGameHud() {
   $('hudScore').textContent = (S.score || 0).toLocaleString('fr-FR');
   $('hudCombo').textContent = S.combo ? `${S.combo} ×${comboMult()}` : '0';

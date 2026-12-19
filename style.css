@@ -267,3 +267,8 @@ input.num{width:80px;font-size:16px;background:#0a0c1e;border:1px solid var(--li
 .songbtns{flex-wrap:wrap;margin:6px 0}.songbtns button{flex:1}
 .warnbox{background:#3a280a;border:1px solid #7a5418;color:#ffd8a0;padding:8px 10px;border-radius:8px}
 .banner[hidden]{display:none}
+/* Message discret (niveau, palier) : ne bloque pas le jeu */
+.toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);max-width:92%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+  padding:6px 12px;background:#0d0f24e6;border:1px solid var(--gold);border-radius:10px;font:600 .85rem var(--font-game);color:var(--gold2);pointer-events:auto;animation:fadein .25s}
+.toast[hidden]{display:none}
+.toast button{padding:4px 10px}

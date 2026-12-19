@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -50,7 +50,7 @@
       <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
       <div><span class="lbl">Tendance</span><span id="hudTrend">—</span></div>
     </div>
-    <div class="arena"><canvas id="track"></canvas></div>
+    <div class="arena"><canvas id="track"></canvas><div id="toast" class="toast" hidden></div></div>
     <div class="pads">
       <button class="pad tone" id="padTone">TONIQUE<small>touche J</small></button>
       <button class="pad bass" id="padBass">BASSE<small>touche F</small></button>
@@ -234,6 +234,6 @@
   <div class="dlg-actions"><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
