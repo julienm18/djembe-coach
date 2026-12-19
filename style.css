@@ -272,3 +272,17 @@ input.num{width:80px;font-size:16px;background:#0a0c1e;border:1px solid var(--li
   padding:6px 12px;background:#0d0f24e6;border:1px solid var(--gold);border-radius:10px;font:600 .85rem var(--font-game);color:var(--gold2);pointer-events:auto;animation:fadein .25s}
 .toast[hidden]{display:none}
 .toast button{padding:4px 10px}
+/* Mode doigt : grandes zones */
+body.touchmode .pads:not(.feet) .pad{height:clamp(110px,22vh,190px);font-size:1.4rem}
+body.touchmode .pads.feet .pad{height:90px}
+/* Assistant de démarrage */
+dialog.wz{max-width:480px;width:calc(100% - 24px);position:relative}
+dialog.wz h3{margin:.2em 0 .4em;font-family:var(--font-game);color:var(--gold2)}
+.wzdots{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
+.wzdots i{width:28px;height:4px;border-radius:2px;background:#ffffff22}.wzdots i.on{background:var(--gold)}
+.wzgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wzgrid button{padding:12px 8px}.wzgrid .primary{grid-column:1/-1}
+.wzrow{display:flex;gap:8px;margin-top:10px}.wzrow button{flex:1}
+.wzlist{padding-left:1.1em;line-height:1.5}
+.wzmsg{margin:10px 0;min-height:1.4em;font-size:1.05rem}
+dialog.wz .x{position:absolute;top:8px;right:8px}
+dialog.wz button.big{width:100%;margin-top:8px}
