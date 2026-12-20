@@ -103,6 +103,14 @@ const EXERCISES = [
       ex('g6', 'Break — Arrêt net', '3 mesures de groove, puis un seul coup sur le 1 et silence : compte dans ta tête !', G, [{ t: 0, type: 'bass', hand: 'D+G', kit: ['bd', 'sn'], v: 1 }], 1),
     ];
   })(),
+  // --- Défis (hors Campagne) : Survie et lecture à vue
+  { id: 'sv1', group: 'Défis', extra: true, survival: true, name: '💀 Survie — Poum-Tchak', desc: '+2 BPM à chaque mesure. Une mesure sous 70 % = une vie perdue. 3 vies : jusqu’où iras-tu ?', sig: '4/4', sub: 1, bpm: 60, accel: { step: 2, max: 200 },
+    notes: [{t:0,type:'bass',hand:'D',kit:['bd']},{t:1,type:'tone',hand:'G',kit:['sn']},{t:2,type:'bass',hand:'D',kit:['bd']},{t:3,type:'tone',hand:'G',kit:['sn']}] },
+  { id: 'sv2', group: 'Défis', extra: true, survival: true, name: '💀 Survie — Croches', desc: 'Basse sur les temps, Tonique sur les « & ». +2 BPM par mesure, 3 vies', sig: '4/4', sub: 2, bpm: 60, accel: { step: 2, max: 200 },
+    notes: [0,1,2,3].flatMap(b => [{ t: b, type: 'bass', hand: 'D', kit: ['bd'] }, { t: b + .5, type: 'tone', hand: 'G', kit: ['sn'] }]) },
+  { id: 'lv1', group: 'Défis', extra: true, sight: 1, name: '👁️ Lecture à vue — Noires', desc: '4 mesures tirées au hasard à chaque partie : lis la partition et joue', sig: '4/4', sub: 1, bars: [[{t:0,type:'bass',hand:'D'}]] },
+  { id: 'lv2', group: 'Défis', extra: true, sight: 2, name: '👁️ Lecture à vue — Croches', desc: 'Rythmes en croches tirés au hasard, nouveaux à chaque partie', sig: '4/4', sub: 2, bars: [[{t:0,type:'bass',hand:'D'}]] },
+  { id: 'lv3', group: 'Défis', extra: true, sight: 3, name: '👁️ Lecture à vue — Doubles croches', desc: 'Le niveau expert : doubles croches au hasard', sig: '4/4', sub: 4, bars: [[{t:0,type:'bass',hand:'D'}]] },
   { id: 'free', group: 'Libre', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
 ];
 

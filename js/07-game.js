@@ -58,7 +58,7 @@ renderPlayer(); updateGameHud(); syncUI(); renderExList();
 
 // ---------- Campagne : parcours de niveaux à débloquer (2 ★ = 85 % pour passer au suivant) ----------
 const CAMP_NEED = 85;
-const campPath = () => EXERCISES.filter(e => e.id !== 'free' && !e.custom);
+const campPath = () => EXERCISES.filter(e => e.id !== 'free' && !e.custom && !e.extra);
 const campBest = e => store.history?.[e.id]?.best || 0;
 const campStars = b => b >= 95 ? 3 : b >= 85 ? 2 : b >= 70 ? 1 : 0;
 function campUnlocked() {            // nombre de niveaux ouverts

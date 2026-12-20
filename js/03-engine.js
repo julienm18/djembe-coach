@@ -133,6 +133,7 @@ function checkMeasures(now) {
     for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, v: n.v, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
+    if (S.ex.survival) survMeasure(acc);
     coachMeasure(m, acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
@@ -160,6 +161,8 @@ function start() {
     return;
   }
   if (S.songOn && S.song && !S.demo && +S.songNotes) { const se = songExercise(); if (se) { S.exPrev = S.ex; S.ex = se; } }
+  if (S.ex.sight && !S.demo) { S.ex.bars = sightBars(S.ex.sight); if (S.view !== 'staff') { S.view = 'staff'; saveSettings(); } }
+  if (S.ex.survival && !S.demo) { S.bpm = S.ex.bpm; SURV.lives = 3; SURV.bars = 0; const rec = store.surv?.[S.ex.id]; toast(`💀 Survie · ❤️❤️❤️${rec ? ` · record ${rec.bpm} BPM` : ''}`, 3000); }
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
   updateGameHud();

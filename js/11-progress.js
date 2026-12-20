@@ -198,3 +198,32 @@ function coachMeasure(m, acc) {
   if (!msg || (msg === COACH.lastMsg && m.idx - COACH.last < 8)) return;
   COACH.last = m.idx; COACH.lastMsg = msg; coachSay(msg);
 }
+
+// ---------- (N) Mode Survie : le tempo monte, 3 vies ----------
+const SURV = { lives: 3, bars: 0 };
+function survMeasure(acc) {
+  SURV.bars++;
+  if (acc < 70) {
+    SURV.lives--;
+    if (SURV.lives > 0) { toast(`💔 Vie perdue · ${'❤️'.repeat(SURV.lives)} restante${SURV.lives > 1 ? 's' : ''}`, 1800); return; }
+    const bpm = S.bpm, bars = SURV.bars, rec = store.surv = store.surv || {}, old = rec[S.ex.id] || { bpm: 0, bars: 0 }, best = bpm > old.bpm;
+    if (best) rec[S.ex.id] = { bpm, bars };
+    saveStore();
+    setTimeout(() => { stop(); toast(`💀 Fin de partie : <b>${bpm} BPM</b> · ${bars} mesures${best ? ' · 🏆 nouveau record !' : ` · record ${old.bpm} BPM`}`, 6000); }, 0);
+  } else if (SURV.bars % 5 === 0) toast(`⚡ ${S.bpm} BPM · ${'❤️'.repeat(SURV.lives)}`, 1500);
+}
+
+// ---------- (I) Lecture à vue : 4 mesures tirées au hasard ----------
+function sightBars(level) {
+  const step = level === 1 ? 1 : level === 2 ? .5 : .25, p = [0, .85, .65, .55][level];
+  return [0, 1, 2, 3].map(() => {
+    const out = []; let h = 0;
+    for (let t = 0; t < 4; t += step) {
+      const strong = t % 1 === 0;
+      if (t > 0 && Math.random() > (strong ? Math.max(p, .7) : p)) continue;
+      const type = Math.random() < (strong && t % 2 === 0 ? .65 : .3) ? 'bass' : 'tone';
+      out.push({ t, type, hand: h++ % 2 ? 'G' : 'D', kit: [type === 'bass' ? 'bd' : 'sn'] });
+    }
+    return out;
+  });
+}
