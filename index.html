@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -123,6 +123,7 @@
     <label class="row">Volume djembé <input type="range" id="djVol" min="0" max="1" step="0.05" value="0.8"></label>
     <label class="row">Pieds (mode 4 membres)
       <select id="feetMode"><option value="guide">Guidés : l'appli joue, tu suis</option><option value="score">Notés : pédales ou touches</option></select></label>
+    <label class="row check"><input type="checkbox" id="coach" checked> 🗣️ Coach vocal : conseils parlés pendant le jeu</label>
     <label class="row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
     <label class="row check"><input type="checkbox" id="fxOn" checked> Effets visuels (particules, combo)</label>
@@ -249,6 +250,6 @@
   <div class="dlg-actions"><button id="sumShare" class="big">📤 Partager</button><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

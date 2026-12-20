@@ -89,6 +89,21 @@ const EXERCISES = [
   ].map(r => ({ id: r.id, group: 'Rythmes traditionnels', name: 'Trad. — ' + r.name, desc: r.desc + ' (version simplifiée)', sig: r.sig, sub: r.sub,
     notes: [...r.p].map((c, i) => c === '.' ? null : {
       t: i * r.unit, type: c === 'B' ? 'bass' : 'tone', hand: i % 2 ? 'G' : 'D', kit: [c === 'B' ? 'bd' : c === 'S' ? 'sn' : 'hh'] }).filter(Boolean) })),
+  // --- Breaks & fills : 3 mesures de groove, 1 mesure de fill (toniques = caisse claire, basses = toms)
+  ...(() => {
+    const G = () => [{t:0,type:'bass',hand:'D',kit:['bd']},{t:1,type:'tone',hand:'G',kit:['sn']},{t:2,type:'bass',hand:'D',kit:['bd']},{t:3,type:'tone',hand:'G',kit:['sn']}];
+    const R = () => [0,.5,1,1.5,2,2.5,3,3.5].map(t => t % 2 === 0 ? { t, type: 'bass', hand: 'D', kit: ['hh', 'bd'] } : t % 1 === 0 ? { t, type: 'tone', hand: 'D+G', kit: ['hh', 'sn'] } : { t, type: 'any', hand: 'D', kit: ['hh'] });
+    const F = (from, step, n, toms = n / 2) => Array.from({ length: n }, (_, i) => ({ t: from + i * step, type: i < n - toms ? 'tone' : 'bass', hand: i % 2 ? 'G' : 'D', kit: [i < n - toms ? 'sn' : 'tom'] }));
+    const ex = (id, name, desc, groove, fill, sub) => ({ id, group: 'Breaks & fills', name, desc, sig: '4/4', sub, bars: [groove(), groove(), groove(), fill] });
+    return [
+      ex('g1', 'Fill 1 — Un temps', '3 mesures Poum-Tchak, puis 4 doubles croches sur le 4e temps', G, [...G().slice(0, 3), ...F(3, .25, 4, 0)], 4),
+      ex('g2', 'Fill 2 — Deux temps en croches', 'Fill en croches sur 3 et 4 : 2 claquées puis 2 basses (toms)', G, [...G().slice(0, 2), ...F(2, .5, 4)], 2),
+      ex('g3', 'Fill 3 — Mesure entière', 'Toute la 4e mesure en croches : caisse claire puis toms', G, F(0, .5, 8), 2),
+      ex('g4', 'Fill 4 — Deux temps en doubles', 'Doubles croches sur 3 et 4, puis retour au groove sans perdre le « 1 »', G, [...G().slice(0, 2), ...F(2, .25, 8)], 4),
+      ex('g5', 'Fill 5 — Groove rock + fill', 'Groove rock en croches (3 mesures) puis fill en doubles sur 3 et 4', R, [...R().slice(0, 4), ...F(2, .25, 8)], 4),
+      ex('g6', 'Break — Arrêt net', '3 mesures de groove, puis un seul coup sur le 1 et silence : compte dans ta tête !', G, [{ t: 0, type: 'bass', hand: 'D+G', kit: ['bd', 'sn'], v: 1 }], 1),
+    ];
+  })(),
   { id: 'free', group: 'Libre', name: 'Libre — Métronome', desc: 'Une frappe par subdivision, réglages libres', sig: null, sub: null, notes: null },
 ];
 
@@ -109,7 +124,7 @@ const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
 if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice, songNotes:S.songNotes, songSig:S.songSig, touch:S.touch }; saveStore(); };
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice, songNotes:S.songNotes, songSig:S.songSig, touch:S.touch, coach:S.coach }; saveStore(); };
 
 // ---------- Audio ----------
 function ensureCtx() {
@@ -478,6 +493,7 @@ function checkMeasures(now) {
     for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, v: n.v, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
+    coachMeasure(m, acc);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
@@ -2279,3 +2295,41 @@ async function shareCard() {
   try { await navigator.clipboard.writeText(text); toast('📥 Image enregistrée · texte copié, colle-le avec l’image', 4000); } catch { toast('📥 Image enregistrée', 3000); }
 }
 $('sumShare').onclick = shareCard;
+
+// ---------- (P) Coach vocal : un conseil court de temps en temps, d'après les dernières mesures ----------
+S.coach = store.settings?.coach ?? true;
+$('coach').checked = S.coach;
+$('coach').onchange = e => { S.coach = e.target.checked; saveSettings(); if (S.coach) coachSay('Coach activé'); };
+const COACH = { last: -9, lastMsg: '', hist: [] };
+function coachSay(txt) {
+  toast('🗣️ ' + txt, 2000);
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt); u.lang = 'fr-FR'; u.rate = 1.15; u.volume = Math.min(1, S.vol * 1.2);
+  speechSynthesis.speak(u);
+}
+function coachMeasure(m, acc) {
+  if (!S.coach || S.demo) return;
+  if (m.idx <= 1) { COACH.last = -9; COACH.lastMsg = ''; COACH.hist = []; }
+  COACH.hist.push({ acc, notes: m.notes.filter(n => !n.muted) }); if (COACH.hist.length > 4) COACH.hist.shift();
+  if (m.idx - COACH.last < 3 || COACH.hist.length < 2) return;     // au plus un conseil toutes les 3 mesures
+  const notes = COACH.hist.slice(-2).flatMap(h => h.notes), hits = notes.filter(n => n.result && !n.result.miss);
+  const errs = hits.map(n => n.result.err), avgErr = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
+  const miss = notes.filter(n => n.result?.miss).length / Math.max(1, notes.length);
+  const wrong = hits.filter(n => n.result.wrong).length / Math.max(1, hits.length);
+  const handAcc = h => { const x = COACH.hist.flatMap(k => k.notes).filter(n => n.hand === h && n.result); return x.length >= 3 ? x.reduce((a, n) => a + n.result.score, 0) / x.length : null; };
+  const dAcc = handAcc('D'), gAcc = handAcc('G'), recent = COACH.hist.slice(-2).map(h => h.acc);
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  let msg = null;
+  if (miss > .4) msg = pick(['Respire, concentre-toi sur le clic', 'Simplifie : vise juste les temps forts', 'Écoute bien le clic, ne force pas']);
+  else if (avgErr > 28) msg = pick(['Un peu en retard, anticipe', 'Tu traînes un peu, pousse le tempo']);
+  else if (avgErr < -28) msg = pick(['Un peu en avance, patience', 'Tu te précipites, attends le clic']);
+  else if (wrong > .3) msg = 'Attention, basse et tonique inversées';
+  else if (dAcc != null && gAcc != null && gAcc < dAcc - 20) msg = 'Main gauche plus régulière';
+  else if (dAcc != null && gAcc != null && dAcc < gAcc - 20) msg = 'Main droite plus régulière';
+  else if (recent.every(a => a >= 95)) msg = pick(['Excellent, garde ce groove', 'Parfait, continue comme ça', 'Super régulier, bravo']);
+  else if (recent.every(a => a >= 85) && COACH.lastMsg && !/bravo|Excellent|Parfait|mieux/.test(COACH.lastMsg)) msg = 'C’est beaucoup mieux';
+  if (!msg || (msg === COACH.lastMsg && m.idx - COACH.last < 8)) return;
+  COACH.last = m.idx; COACH.lastMsg = msg; coachSay(msg);
+}
+
