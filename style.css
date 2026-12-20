@@ -304,3 +304,10 @@ dialog.wz button.big{width:100%;margin-top:8px}
 .dayhead{margin:12px 0 6px}
 .task{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid #ffffff1a;border-radius:10px;margin-bottom:6px}
 .task small{display:block;opacity:.7;font-size:.78rem;margin-left:1.2em}.task.ok{opacity:.6}
+/* Badges */
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.badge{text-align:center;padding:8px 4px;border:1px solid #ffffff14;border-radius:10px;opacity:.45}
+.badge.on{opacity:1;border-color:var(--gold);background:#2a210c55}
+.badge i{display:block;font-style:normal;font-size:1.6rem}
+.badge b{display:block;font-size:.75rem;margin-top:2px}
+.badge small{display:block;font-size:.62rem;opacity:.7;line-height:1.2}

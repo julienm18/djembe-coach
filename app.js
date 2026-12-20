@@ -531,6 +531,7 @@ function stop() {
   const unlockedBefore = campUnlocked();
   recordSession();
   S.unlockMsg = goalCheck() + campUnlockMsg(unlockedBefore);
+  S.unlockMsg += badgeCheck();
   if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
   saveStore();
   showSummary();
@@ -2190,7 +2191,7 @@ function renderProg() {
       ${done ? '<em>✔ Réussi</em>' : `<button class="primary" data-go="${dc.ex}" data-bpm="${dc.bpm}" data-t="${dc.target}">▶ Relever</button>`}</div>
     <h4>📅 Programme 30 jours · jour ${cur + 1}/30</h4>
     <div class="progdays">${PROGRAM.map((_, d) => `<button data-day="${d}" class="${dayDone(d) ? 'done' : d === cur ? 'cur' : d > cur ? 'lock' : ''}" ${d > cur ? 'disabled' : ''}>${dayDone(d) ? '✔' : d + 1}</button>`).join('')}</div>
-    <div id="progDay"></div>`;
+    <div id="progDay"></div>${renderBadges()}`;
   showDay(cur);
 }
 function showDay(d) {
@@ -2210,3 +2211,71 @@ function updateProgBtn() { const s = streakNow(); $('btnProg').dataset.n = s ? '
 $('btnProg').onclick = () => { renderProg(); $('dlgProg').showModal(); };
 $('progClose').onclick = () => $('dlgProg').close();
 updateProgBtn();
+
+// ---------- (E) Badges ----------
+const ST = () => store.stats = store.stats || { perfect: 0, sessions: 0, minutes: 0, maxCombo: 0 };
+const H = id => store.history?.[id] || { best: 0, maxBpm: 0, sessions: 0 };
+const anyH = (pre, f) => Object.entries(store.history || {}).some(([k, v]) => k.startsWith(pre) && f(v));
+const BADGES = [
+  ['first', '🥁', 'Premier pas', 'Terminer une première séance', s => s.sessions >= 1],
+  ['s10', '🎒', 'Assidu', '10 séances', s => s.sessions >= 10],
+  ['s50', '🏋️', 'Acharné', '50 séances', s => s.sessions >= 50],
+  ['m60', '⏱️', 'Une heure de rythme', '60 minutes de jeu au total', s => s.minutes >= 60],
+  ['p100', '🎯', 'Précis', '100 frappes PARFAIT', s => s.perfect >= 100],
+  ['p1000', '💎', 'Métronome humain', '1000 frappes PARFAIT', s => s.perfect >= 1000],
+  ['c25', '⚡', 'En feu', 'Combo de 25', s => s.maxCombo >= 25],
+  ['c50', '🔥', 'Inarrêtable', 'Combo de 50', s => s.maxCombo >= 50],
+  ['c100', '🌋', 'Transe', 'Combo de 100', s => s.maxCombo >= 100],
+  ['a95', '🌟', 'Virtuose', '95 % de moyenne sur une séance', () => anyH('', v => v.best >= 95)],
+  ['bpm100', '🚀', 'Rapide', '85 % ou plus à 100 BPM', () => anyH('', v => v.maxBpm >= 100)],
+  ['d3', '📆', 'Régulier', 'Défi du jour 3 jours d’affilée', () => DL().best >= 3],
+  ['d7', '🔥', 'Semaine de feu', 'Défi du jour 7 jours d’affilée', () => DL().best >= 7],
+  ['d30', '👑', 'Légende', 'Défi du jour 30 jours d’affilée', () => DL().best >= 30],
+  ['trad', '🌍', 'Griot', 'Jouer un rythme traditionnel', () => anyH('t', v => v.sessions >= 1)],
+  ['rud', '🥢', 'Baguettes d’or', 'Tous les rudiments à 85 %', () => ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].every(id => H(id).best >= 85)],
+  ['feet', '🦶', 'Quatre membres', 'Réussir un exercice 4 membres à 85 %', () => anyH('f', v => v.best >= 85)],
+  ['w1', '📅', 'Semaine 1', 'Jours 1 à 7 du programme', () => [0, 1, 2, 3, 4, 5, 6].every(d => dayDone(d))],
+  ['prog', '🏆', 'Diplômé', 'Programme 30 jours terminé', () => PROGRAM.every((_, d) => dayDone(d))],
+  ['camp', '🗺️', 'Conquérant', 'Toute la Campagne à 2 ★', () => campPath().every(e => campBest(e) >= CAMP_NEED)],
+];
+const gotBadges = () => store.badges = store.badges || {};
+function badgeCheck() {                                     // fin de séance : cumule les stats et débloque les badges
+  const s = ST(), L = S.log || [], min = (Date.now() - S.t0) / 60000;
+  if (L.length >= 4 || min >= .5) { s.sessions++; s.minutes = +(s.minutes + min).toFixed(1); }
+  s.perfect += L.filter(n => n.label === 'PARFAIT').length; s.maxCombo = Math.max(s.maxCombo, S.maxCombo || 0);
+  const got = gotBadges(), fresh = BADGES.filter(([id, , , , f]) => !got[id] && f(s));
+  fresh.forEach(([id]) => got[id] = localDay());
+  saveStore();
+  if (fresh.length) toast(`🏅 Badge : ${fresh.map(b => b[1] + ' ' + b[2]).join(' · ')}`, 4000);
+  return fresh.map(([, ic, n, d]) => `<div class="camp-unlock">🏅 <b>Nouveau badge : ${ic} ${esc(n)}</b> — ${esc(d)}</div>`).join('');
+}
+function renderBadges() {
+  const got = gotBadges();
+  return `<h4>🏅 Badges · ${Object.keys(got).length}/${BADGES.length}</h4><div class="badges">${BADGES.map(([id, ic, n, d]) =>
+    `<div class="badge ${got[id] ? 'on' : ''}" title="${esc(d)}"><i>${got[id] ? ic : '🔒'}</i><b>${esc(n)}</b><small>${esc(d)}</small></div>`).join('')}</div>`;
+}
+
+// ---------- (J) Partager son score en image ----------
+async function shareCard() {
+  const L = S.log || [], acc = L.length ? Math.round(mean(L.map(n => n.score))) : 0;
+  const c = document.createElement('canvas'); c.width = c.height = 1080; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 1080); bg.addColorStop(0, '#1a1440'); bg.addColorStop(1, '#07080f'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1080);
+  g.strokeStyle = '#f2b84b'; g.lineWidth = 6; g.strokeRect(40, 40, 1000, 1000);
+  g.textAlign = 'center'; const T = (txt, y, font, col) => { g.font = font; g.fillStyle = col; g.fillText(txt, 540, y); };
+  T('🥁 DJEMBÉ COACH', 150, '800 54px Oxanium, sans-serif', '#ffdf8e');
+  T(S.ex.name.replace(/^🎧 /, ''), 260, '600 46px Inter, sans-serif', '#ffffff');
+  T(acc + ' %', 470, '800 200px Oxanium, sans-serif', acc >= 85 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b');
+  T('★'.repeat(campStars(acc)) + '☆'.repeat(3 - campStars(acc)), 580, '700 90px sans-serif', '#f2b84b');
+  const [, rank] = rankOf(levelOf(store.xp || 0));
+  T(`${S.bpm} BPM · combo ${S.maxCombo || 0} · rang ${rank}`, 700, '600 42px Inter, sans-serif', '#c8cbe8');
+  const st = streakNow(); if (st) T(`🔥 ${st} jour${st > 1 ? 's' : ''} d'affilée`, 790, '700 48px Inter, sans-serif', '#ffb36b');
+  T(`🏅 ${Object.keys(gotBadges()).length} badges`, 870, '600 40px Inter, sans-serif', '#c8cbe8');
+  T('julienm18.github.io/djembe-coach', 990, '500 34px Inter, sans-serif', '#8e93c0');
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const file = new File([blob], 'djembe-coach-score.png', { type: 'image/png' });
+  const text = `J'ai fait ${acc} % sur « ${S.ex.name} » 🥁 Essaie Djembé Coach : https://julienm18.github.io/djembe-coach/`;
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  try { await navigator.clipboard.writeText(text); toast('📥 Image enregistrée · texte copié, colle-le avec l’image', 4000); } catch { toast('📥 Image enregistrée', 3000); }
+}
+$('sumShare').onclick = shareCard;
