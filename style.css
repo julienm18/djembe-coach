@@ -311,3 +311,7 @@ dialog.wz button.big{width:100%;margin-top:8px}
 .badge i{display:block;font-style:normal;font-size:1.6rem}
 .badge b{display:block;font-size:.75rem;margin-top:2px}
 .badge small{display:block;font-size:.62rem;opacity:.7;line-height:1.2}
+/* Mode Simple : réglages avancés masqués */
+body.simple .adv{display:none!important}
+.modesw{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:.85rem}
+.modesw span{opacity:.7;margin-right:auto}

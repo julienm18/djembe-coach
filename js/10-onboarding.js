@@ -120,3 +120,13 @@ $('wzBody').onclick = async e => {
 $('wzClose').onclick = () => { store.welcomed = true; saveStore(); if (S.wiz) S.wiz = null; $('dlgWelcome').close(); };
 $('btnHelp').onclick = () => { wzStep(0); $('dlgWelcome').showModal(); };
 if (!store.welcomed && !(store.history && Object.keys(store.history).length)) { wzStep(0); $('dlgWelcome').showModal(); }
+
+// ---------- Mode Simple / Expert : le mode Simple masque les réglages avancés ----------
+function applyMode() {
+  document.body.classList.toggle('simple', !!S.simple);
+  $('modeSimple').classList.toggle('primary', !!S.simple); $('modeExpert').classList.toggle('primary', !S.simple);
+}
+S.simple = store.settings?.simple ?? true;
+$('modeSimple').onclick = () => { S.simple = true; saveSettings(); applyMode(); };
+$('modeExpert').onclick = () => { S.simple = false; saveSettings(); applyMode(); };
+applyMode();
