@@ -28,6 +28,7 @@ function addXP(n) {
 }
 // Petit message discret en haut de la piste : ne bloque jamais le jeu
 function toast(html, ms = 3000) {
+  if (S.running) return;                              // rien ne s'affiche pendant le jeu
   const t = $('toast'); t.innerHTML = html; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);
 }
@@ -43,12 +44,10 @@ function gameHit(note, score, color) {
   S.score += pts; addXP(Math.max(1, Math.round(pts / 10)));
   const kind = note.type === 'any' ? 'any' : note.type;
   spawn(kind, color, score >= 100 ? 12 : score >= 75 ? 6 : 0);
-  if ([10, 25, 50, 100, 200].includes(S.combo)) { FX.burst = { text: `🔥 COMBO ${S.combo} !`, at: performance.now() }; spawn(kind, '#ff6bd5', 16); }
   updateGameHud();
 }
 function gameMiss() {
   S.combo = 0; updateGameHud();
-  FX.miss = 1;
 }
 $('fxOn').onchange = e => { S.fx = e.target.checked; saveSettings(); };
 $('headphones').hidden = true;                      // n'apparaît qu'avec le micro (voir toggleMic)

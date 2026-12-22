@@ -125,7 +125,7 @@ function draw() {
     g.strokeStyle = `rgba(255,77,109,${FX.miss * .6})`; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, H - 3); FX.miss *= .88;
   }
   g.textBaseline = 'middle';
-  if (S.running && S.combo >= 5) {
+  if (false && S.running && S.combo >= 5) {   // compteur de combo retiré de la piste (reste dans le tableau du haut)
     const hot = S.combo >= 25;
     g.textAlign = 'right'; g.font = `800 ${W < 500 ? 20 : 26}px Oxanium,sans-serif`;
     g.shadowColor = hot ? '#ff6bd5' : '#35e0d0'; g.shadowBlur = 14 + pulse * 10;
@@ -383,7 +383,8 @@ addEventListener('keydown', e => {
   else if (k === ' ') { e.preventDefault(); S.running ? stop() : start(); }
 });
 
-renderExList(); syncUI(); requestAnimationFrame(draw);
+renderExList(); syncUI();
+addEventListener('DOMContentLoaded', () => requestAnimationFrame(draw));   // la piste démarre quand tous les fichiers sont chargés
 
 // ---------- Appli installable (PWA) ----------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

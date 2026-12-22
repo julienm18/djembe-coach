@@ -163,9 +163,7 @@ async function shareCard() {
 $('sumShare').onclick = shareCard;
 
 // ---------- (P) Coach vocal : un conseil court de temps en temps, d'après les dernières mesures ----------
-S.coach = store.settings?.coach ?? true;
-$('coach').checked = S.coach;
-$('coach').onchange = e => { S.coach = e.target.checked; saveSettings(); if (S.coach) coachSay('Coach activé'); };
+S.coach = false;
 const COACH = { last: -9, lastMsg: '', hist: [] };
 function coachSay(txt) {
   toast('🗣️ ' + txt, 2000);
@@ -174,7 +172,8 @@ function coachSay(txt) {
   const u = new SpeechSynthesisUtterance(txt); u.lang = 'fr-FR'; u.rate = 1.15; u.volume = Math.min(1, S.vol * 1.2);
   speechSynthesis.speak(u);
 }
-function coachMeasure(m, acc) {
+function coachMeasure() {}
+function coachMeasureOld(m, acc) {
   if (!S.coach || S.demo) return;
   if (m.idx <= 1) { COACH.last = -9; COACH.lastMsg = ''; COACH.hist = []; }
   COACH.hist.push({ acc, notes: m.notes.filter(n => !n.muted) }); if (COACH.hist.length > 4) COACH.hist.shift();
@@ -205,12 +204,13 @@ function survMeasure(acc) {
   SURV.bars++;
   if (acc < 70) {
     SURV.lives--;
-    if (SURV.lives > 0) { toast(`💔 Vie perdue · ${'❤️'.repeat(SURV.lives)} restante${SURV.lives > 1 ? 's' : ''}`, 1800); return; }
+    $('hudStreak').textContent = '❤️'.repeat(SURV.lives) || '—';
+    if (SURV.lives > 0) return;
     const bpm = S.bpm, bars = SURV.bars, rec = store.surv = store.surv || {}, old = rec[S.ex.id] || { bpm: 0, bars: 0 }, best = bpm > old.bpm;
     if (best) rec[S.ex.id] = { bpm, bars };
     saveStore();
-    setTimeout(() => { stop(); toast(`💀 Fin de partie : <b>${bpm} BPM</b> · ${bars} mesures${best ? ' · 🏆 nouveau record !' : ` · record ${old.bpm} BPM`}`, 6000); }, 0);
-  } else if (SURV.bars % 5 === 0) toast(`⚡ ${S.bpm} BPM · ${'❤️'.repeat(SURV.lives)}`, 1500);
+    setTimeout(() => { stop(); setTimeout(() => toast(`💀 Fin de partie : <b>${bpm} BPM</b> · ${bars} mesures${best ? ' · 🏆 nouveau record !' : ` · record ${old.bpm} BPM`}`, 6000), 50); }, 0);
+  }
 }
 
 // ---------- (I) Lecture à vue : 4 mesures tirées au hasard ----------

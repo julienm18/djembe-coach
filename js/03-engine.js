@@ -113,7 +113,7 @@ function currentSubMin() {               // plus petit écart entre notes, en te
   for (const p of S.ex.bars || [currentPattern()]) for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
   return 1 / m;
 }
-function popup(label, color, detail) { FX.judge = { label, color, detail, at: performance.now() }; }
+function popup() {}   // plus de texte de jugement pendant le jeu : la couleur de la note et le bilan suffisent
 function updateTrend() {
   const e = S.errors; if (e.length < 4) { $('hudTrend').textContent = '—'; return; }
   const avg = e.reduce((a, b) => a + b, 0) / e.length, el = $('hudTrend');
@@ -139,9 +139,9 @@ function checkMeasures(now) {
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
     if (S.loopTarget) loopStep(acc);
-    $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
+    if (!S.ex.survival) $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
     if (S.streak >= 8 && S.ex.id !== 'free' && !S.songPlaying && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
-      S.streak = 0; const nb = Math.min(90, S.bpm + 5); toast(`🔥 8 mesures à ≥ 88 % ! <button class="small primary" onclick="setBpm(${nb}); toast('Tempo : ${nb} BPM à la prochaine mesure')">Passer à ${nb} BPM</button>`, 6000);
+      S.streak = 0; if (false) toast(`🔥 8 mesures à ≥ 88 % ! <button class="small primary" onclick="setBpm(${nb}); toast('Tempo : ${nb} BPM à la prochaine mesure')">Passer à ${nb} BPM</button>`, 6000);
     }
   }
   const cur = S.measures.find(m => now >= m.start && now < m.end);
@@ -162,7 +162,7 @@ function start() {
   }
   if (S.songOn && S.song && !S.demo && +S.songNotes) { const se = songExercise(); if (se) { S.exPrev = S.ex; S.ex = se; } }
   if (S.ex.sight && !S.demo) { S.ex.bars = sightBars(S.ex.sight); if (S.view !== 'staff') { S.view = 'staff'; saveSettings(); } }
-  if (S.ex.survival && !S.demo) { S.bpm = S.ex.bpm; SURV.lives = 3; SURV.bars = 0; const rec = store.surv?.[S.ex.id]; toast(`💀 Survie · ❤️❤️❤️${rec ? ` · record ${rec.bpm} BPM` : ''}`, 3000); }
+  if (S.ex.survival && !S.demo) { S.bpm = S.ex.bpm; SURV.lives = 3; SURV.bars = 0; const rec = store.surv?.[S.ex.id]; $('hudStreak').textContent = '❤️❤️❤️'; if (false) toast(`💀 Survie · ❤️❤️❤️${rec ? ` · record ${rec.bpm} BPM` : ''}`, 3000); }
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
   Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
   updateGameHud();
