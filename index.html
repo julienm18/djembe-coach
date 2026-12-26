@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -50,7 +50,6 @@
       <div><span class="lbl">Précision</span><span id="hudAcc">—</span></div>
       <div><span class="lbl">Série ≥88 %</span><span id="hudStreak">0/8</span></div>
       <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
-      <div><span class="lbl">Tendance</span><span id="hudTrend">—</span></div>
     </div>
     <div class="arena"><canvas id="track"></canvas><div id="toast" class="toast" hidden></div></div>
     <div class="pads">
@@ -124,7 +123,6 @@
     <label class="adv row">Volume djembé <input type="range" id="djVol" min="0" max="1" step="0.05" value="0.8"></label>
     <label class="adv row">Pieds (mode 4 membres)
       <select id="feetMode"><option value="guide">Guidés : l'appli joue, tu suis</option><option value="score">Notés : pédales ou touches</option></select></label>
-    <label class="adv row check"><input type="checkbox" id="voice"> Voix pour le décompte « 1, 2, 3, 4 »</label>
     <label class="row">Volume clic <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
     <label class="adv row check"><input type="checkbox" id="fxOn" checked> Effets visuels (particules, combo)</label>
     <label class="row check"><input type="checkbox" id="touchMode"> 👆 Mode doigt : grandes zones de jeu + vibration</label>
@@ -179,21 +177,13 @@
   </aside>
 </main>
 
-<div id="lvlUp" class="lvlup" hidden><div class="lvlbox"><div class="emblem big" id="luEmblem"><span id="luLevel">2</span></div><h2>NIVEAU SUPÉRIEUR !</h2><p id="luRank"></p></div></div>
-
-<dialog id="dlgLevel">
-  <h3>🔥 8 mesures à ≥ 88 % !</h3>
-  <p>Passer au palier <b id="nextBpm"></b> BPM ?</p>
-  <div class="dlg-actions"><button id="lvlNo" class="big">Rester</button><button id="lvlYes" class="big primary">+5 BPM</button></div>
-</dialog>
-
 <dialog id="dlgWelcome" class="wz">
   <button id="wzClose" class="x" aria-label="Fermer">✕</button>
   <div id="wzDots" class="wzdots"></div>
   <div id="wzBody"></div>
 </dialog>
 <dialog id="dlgInstall">
-  <h3>📲 Installer l'appli</h3>
+  <h3 id="installTitle">📲 Installer l'appli</h3>
   <div id="installBody"></div>
   <div class="dlg-actions"><button id="installClose" class="big primary">OK</button></div>
 </dialog>
@@ -250,16 +240,16 @@
   <div class="dlg-actions"><button id="sumShare" class="big">📤 Partager</button><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="js/01-core.js?v=48"></script>
-<script src="js/02-audio.js?v=48"></script>
-<script src="js/03-engine.js?v=48"></script>
-<script src="js/04-summary.js?v=48"></script>
-<script src="js/05-ui.js?v=48"></script>
-<script src="js/06-editor.js?v=48"></script>
-<script src="js/07-game.js?v=48"></script>
-<script src="js/08-instruments.js?v=48"></script>
-<script src="js/09-song.js?v=48"></script>
-<script src="js/10-onboarding.js?v=48"></script>
-<script src="js/11-progress.js?v=48"></script>
+<script src="js/01-core.js?v=49"></script>
+<script src="js/02-audio.js?v=49"></script>
+<script src="js/03-engine.js?v=49"></script>
+<script src="js/04-summary.js?v=49"></script>
+<script src="js/05-ui.js?v=49"></script>
+<script src="js/06-editor.js?v=49"></script>
+<script src="js/07-game.js?v=49"></script>
+<script src="js/08-instruments.js?v=49"></script>
+<script src="js/09-song.js?v=49"></script>
+<script src="js/10-onboarding.js?v=49"></script>
+<script src="js/11-progress.js?v=49"></script>
 </body>
 </html>

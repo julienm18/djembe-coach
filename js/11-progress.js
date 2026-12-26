@@ -1,5 +1,5 @@
 'use strict';
-/* Djembé Coach — Programme, défi, badges, partage, coach */
+/* Djembé Coach — Programme, défi, badges, partage, survie, lecture à vue */
 // ---------- (Q) Programme 30 jours + (D) Défi du jour ----------
 // Chaque jour : [titre, [[exercice, tempo, % visé], …]]
 const PROGRAM = [
@@ -39,11 +39,13 @@ const PG = () => store.prog = store.prog || { t: {}, days: {} };
 const dayDone = d => PROGRAM[d][1].every((_, i) => PG().t[`${d}-${i}`]);
 const progDay = () => { let d = 0; while (d < PROGRAM.length - 1 && dayDone(d)) d++; return d; };
 const ymd = off => { const d = new Date(); d.setDate(d.getDate() + off); return localDay(d); };
-function dailyChallenge(day = localDay()) {               // même défi pour tout le monde ce jour-là, parmi tes niveaux ouverts
+function dailyChallenge(day = localDay()) {               // un défi par jour, parmi tes niveaux ouverts
   let h = 0; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const D = DL(); if (D.today?.day === day) return D.today;    // figé pour la journée, même si un niveau se débloque entre-temps
   const open = campPath().slice(0, Math.max(3, campUnlocked()));
   const ex = open[h % open.length], base = ex.bpm || 60;
-  return { ex: ex.id, bpm: Math.min(120, base + [0, 5, 10][(h >> 4) % 3]), target: [80, 85, 90][(h >> 8) % 3] };
+  D.today = { day, ex: ex.id, bpm: Math.min(120, base + [0, 5, 10][(h >>> 4) % 3]), target: [80, 85, 90][(h >>> 8) % 3] };
+  saveStore(); return D.today;
 }
 const DL = () => store.daily = store.daily || { streak: 0, best: 0, last: null, done: {} };
 function streakNow() { const d = DL(); return d.last === localDay() || d.last === ymd(-1) ? d.streak : 0; }
@@ -139,74 +141,40 @@ function renderBadges() {
 
 // ---------- (J) Partager son score en image ----------
 async function shareCard() {
+  const sx = S.shareEx || S.ex;
   const L = S.log || [], acc = L.length ? Math.round(mean(L.map(n => n.score))) : 0;
   const c = document.createElement('canvas'); c.width = c.height = 1080; const g = c.getContext('2d');
   const bg = g.createLinearGradient(0, 0, 0, 1080); bg.addColorStop(0, '#1a1440'); bg.addColorStop(1, '#07080f'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1080);
   g.strokeStyle = '#f2b84b'; g.lineWidth = 6; g.strokeRect(40, 40, 1000, 1000);
   g.textAlign = 'center'; const T = (txt, y, font, col) => { g.font = font; g.fillStyle = col; g.fillText(txt, 540, y); };
   T('🥁 DJEMBÉ COACH', 150, '800 54px Oxanium, sans-serif', '#ffdf8e');
-  T(S.ex.name.replace(/^🎧 /, ''), 260, '600 46px Inter, sans-serif', '#ffffff');
+  T(sx.name.replace(/^🎧 /, ''), 260, '600 46px Inter, sans-serif', '#ffffff');
   T(acc + ' %', 470, '800 200px Oxanium, sans-serif', acc >= 85 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b');
   T('★'.repeat(campStars(acc)) + '☆'.repeat(3 - campStars(acc)), 580, '700 90px sans-serif', '#f2b84b');
   const [, rank] = rankOf(levelOf(store.xp || 0));
-  T(`${S.bpm} BPM · combo ${S.maxCombo || 0} · rang ${rank}`, 700, '600 42px Inter, sans-serif', '#c8cbe8');
+  T(`${sx.bpm} BPM · combo ${S.maxCombo || 0} · rang ${rank}`, 700, '600 42px Inter, sans-serif', '#c8cbe8');
   const st = streakNow(); if (st) T(`🔥 ${st} jour${st > 1 ? 's' : ''} d'affilée`, 790, '700 48px Inter, sans-serif', '#ffb36b');
   T(`🏅 ${Object.keys(gotBadges()).length} badges`, 870, '600 40px Inter, sans-serif', '#c8cbe8');
   T('julienm18.github.io/djembe-coach', 990, '500 34px Inter, sans-serif', '#8e93c0');
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   const file = new File([blob], 'djembe-coach-score.png', { type: 'image/png' });
-  const text = `J'ai fait ${acc} % sur « ${S.ex.name} » 🥁 Essaie Djembé Coach : https://julienm18.github.io/djembe-coach/`;
+  const text = `J'ai fait ${acc} % sur « ${sx.name} » 🥁 Essaie Djembé Coach : https://julienm18.github.io/djembe-coach/`;
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   try { await navigator.clipboard.writeText(text); toast('📥 Image enregistrée · texte copié, colle-le avec l’image', 4000); } catch { toast('📥 Image enregistrée', 3000); }
 }
 $('sumShare').onclick = shareCard;
 
-// ---------- (P) Coach vocal : un conseil court de temps en temps, d'après les dernières mesures ----------
-S.coach = false;
-const COACH = { last: -9, lastMsg: '', hist: [] };
-function coachSay(txt) {
-  toast('🗣️ ' + txt, 2000);
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(txt); u.lang = 'fr-FR'; u.rate = 1.15; u.volume = Math.min(1, S.vol * 1.2);
-  speechSynthesis.speak(u);
-}
-function coachMeasure() {}
-function coachMeasureOld(m, acc) {
-  if (!S.coach || S.demo) return;
-  if (m.idx <= 1) { COACH.last = -9; COACH.lastMsg = ''; COACH.hist = []; }
-  COACH.hist.push({ acc, notes: m.notes.filter(n => !n.muted) }); if (COACH.hist.length > 4) COACH.hist.shift();
-  if (m.idx - COACH.last < 3 || COACH.hist.length < 2) return;     // au plus un conseil toutes les 3 mesures
-  const notes = COACH.hist.slice(-2).flatMap(h => h.notes), hits = notes.filter(n => n.result && !n.result.miss);
-  const errs = hits.map(n => n.result.err), avgErr = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
-  const miss = notes.filter(n => n.result?.miss).length / Math.max(1, notes.length);
-  const wrong = hits.filter(n => n.result.wrong).length / Math.max(1, hits.length);
-  const handAcc = h => { const x = COACH.hist.flatMap(k => k.notes).filter(n => n.hand === h && n.result); return x.length >= 3 ? x.reduce((a, n) => a + n.result.score, 0) / x.length : null; };
-  const dAcc = handAcc('D'), gAcc = handAcc('G'), recent = COACH.hist.slice(-2).map(h => h.acc);
-  const pick = a => a[Math.floor(Math.random() * a.length)];
-  let msg = null;
-  if (miss > .4) msg = pick(['Respire, concentre-toi sur le clic', 'Simplifie : vise juste les temps forts', 'Écoute bien le clic, ne force pas']);
-  else if (avgErr > 28) msg = pick(['Un peu en retard, anticipe', 'Tu traînes un peu, pousse le tempo']);
-  else if (avgErr < -28) msg = pick(['Un peu en avance, patience', 'Tu te précipites, attends le clic']);
-  else if (wrong > .3) msg = 'Attention, basse et tonique inversées';
-  else if (dAcc != null && gAcc != null && gAcc < dAcc - 20) msg = 'Main gauche plus régulière';
-  else if (dAcc != null && gAcc != null && dAcc < gAcc - 20) msg = 'Main droite plus régulière';
-  else if (recent.every(a => a >= 95)) msg = pick(['Excellent, garde ce groove', 'Parfait, continue comme ça', 'Super régulier, bravo']);
-  else if (recent.every(a => a >= 85) && COACH.lastMsg && !/bravo|Excellent|Parfait|mieux/.test(COACH.lastMsg)) msg = 'C’est beaucoup mieux';
-  if (!msg || (msg === COACH.lastMsg && m.idx - COACH.last < 8)) return;
-  COACH.last = m.idx; COACH.lastMsg = msg; coachSay(msg);
-}
-
 // ---------- (N) Mode Survie : le tempo monte, 3 vies ----------
 const SURV = { lives: 3, bars: 0 };
-function survMeasure(acc) {
+function survMeasure(acc, mbpm) {
+  if (SURV.lives <= 0) return;                       // partie déjà finie
   SURV.bars++;
   if (acc < 70) {
     SURV.lives--;
     $('hudStreak').textContent = '❤️'.repeat(SURV.lives) || '—';
     if (SURV.lives > 0) return;
-    const bpm = S.bpm, bars = SURV.bars, rec = store.surv = store.surv || {}, old = rec[S.ex.id] || { bpm: 0, bars: 0 }, best = bpm > old.bpm;
+    const bpm = mbpm, bars = SURV.bars, rec = store.surv = store.surv || {}, old = rec[S.ex.id] || { bpm: 0, bars: 0 }, best = bpm > old.bpm;
     if (best) rec[S.ex.id] = { bpm, bars };
     saveStore();
     setTimeout(() => { stop(); setTimeout(() => toast(`💀 Fin de partie : <b>${bpm} BPM</b> · ${bars} mesures${best ? ' · 🏆 nouveau record !' : ` · record ${old.bpm} BPM`}`, 6000), 50); }, 0);

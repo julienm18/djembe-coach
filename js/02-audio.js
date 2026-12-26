@@ -164,18 +164,12 @@ function queueAccomp(t0, bd, beats, idx) {
 
 function click(time, level) { (CLICKS[S.clickSound] || CLICKS.bip)(S.ctx, time, level); }
 
-// Voix pour le décompte (synthèse vocale du navigateur, déclenchée un peu en avance pour compenser sa latence)
-function speakCount(n) {
-  if (!('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(String(n)); u.lang = 'fr-FR'; u.rate = 1.6; u.volume = S.vol;
-  speechSynthesis.speak(u);
-}
 
 const beatsPerMeasure = () => S.sig === '6/8' ? 6 : 4;
 const beatDur = () => 60 / S.bpm;        // 6/8 : le BPM compte les croches
 
 function currentPattern(idx = 1) {
-  if (S.ex.bars) return S.ex.bars[S.loop.on && S.loop.bar ? Math.min(S.loop.bar, S.ex.bars.length) - 1 : (idx - 1) % S.ex.bars.length];   // motif sur plusieurs mesures
+  if (S.ex.bars) return S.ex.bars[S.loop.on && !S.simple && S.loop.bar ? Math.min(S.loop.bar, S.ex.bars.length) - 1 : (idx - 1) % S.ex.bars.length];   // motif sur plusieurs mesures
   if (S.ex.id !== 'free') return S.ex.notes;
   const n = beatsPerMeasure() * S.sub, out = [];
   for (let i = 0; i < n; i++) out.push({ t: i / S.sub, type: 'any', hand: i % 2 ? 'G' : 'D' });
@@ -192,7 +186,6 @@ function scheduler() {
   while (S.clickQ.length && S.clickQ[0].t < lim) {
     const c = S.clickQ.shift();
     if (c.t > ctx.currentTime - .02) { if (c.inst) INSTR[c.inst](ctx, c.t, c.f); else click(c.t, c.lvl); }    // on saute un clic déjà passé (onglet en arrière-plan)
-    if (c.say && S.voice) setTimeout(() => S.running && speakCount(c.say), Math.max(0, (c.t - ctx.currentTime - .12) * 1000));
   }
 }
 function scheduleMeasure(t0) {
@@ -200,14 +193,14 @@ function scheduleMeasure(t0) {
   if (S.ex.accel && idx > 1 && !S.songPlaying) { S.bpm = Math.min(S.ex.accel.max, S.bpm + S.ex.accel.step); syncUI(); }  // accélération auto
   const bd = beatDur(), bpm = beatsPerMeasure();
   const countIn = idx === 0;
-  const [on, off] = S.mute.split(':').map(Number);          // ex. 3:1 = 3 mesures avec clic, 1 muette
+  const [on, off] = (S.simple ? '0' : S.mute).split(':').map(Number);          // ex. 3:1 = 3 mesures avec clic, 1 muette
   const muted = !countIn && off > 0 && (idx - 1) % (on + off) >= on;
   // clics
   for (let b = 0; b < bpm; b++) for (let s = 0; s < S.sub; s++) {
     const t = t0 + (b + s / S.sub) * bd;
     const strong = S.sig === '6/8' ? (b === 0 || b === 3) : b === 0;
     const lvl = s > 0 ? 0 : (S.accent && b === 0) ? 2 : (S.sig === '6/8' && S.accent && strong) ? 1.5 : 1;
-    if (!muted && !(S.songPlaying && !countIn && !S.songClick)) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl, say: countIn && s === 0 ? b + 1 : 0 });
+    if (!muted && !(S.songPlaying && !countIn && !S.songClick)) S.clickQ.push({ t, lvl: lvl === 1.5 ? 1 : lvl });
     if (s === 0) S.notes.push({ grid: true, time: t, strong: b === 0, measure: idx, muted });
   }
   if (!countIn && !muted && S.accomp !== '0' && !S.songPlaying) queueAccomp(t0, bd, bpm, idx);

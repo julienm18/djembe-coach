@@ -92,7 +92,7 @@ function onHit(rawTime, kind, fromMic, pk) {
     if (d < bd) { bd = d; best = n; }
   }
   const win = Math.min(WIN, beatDur() / currentSubMin() * .5);
-  if (!best || bd > win) { popup('—', '#8b95a3', 'frappe hors temps'); return 'hors temps'; }
+  if (!best || bd > win) return 'hors temps';
   const err = (t - best.time) * 1000, a = Math.abs(err);
   let label, color, score;
   if (a <= 30) { label = 'PARFAIT'; color = '#3dff9a'; score = 100; }
@@ -104,24 +104,13 @@ function onHit(rawTime, kind, fromMic, pk) {
   best.result = { label, color, err, score, wrong, at: performance.now(), pk: pk || 0 };
   gameHit(best, score, color);
   S.errors.push(err); if (S.errors.length > 8) S.errors.shift();
-  popup(label, color, `${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`);
   return `${label} ${err > 0 ? '+' : ''}${err.toFixed(0)} ms${wrong ? ' · mauvais son' : ''}`;
-  updateTrend();
 }
 function currentSubMin() {               // plus petit écart entre notes, en temps
   let m = 1;
   for (const p of S.ex.bars || [currentPattern()]) for (let i = 1; i < p.length; i++) m = Math.min(m, p[i].t - p[i-1].t);
   return 1 / m;
 }
-function popup() {}   // plus de texte de jugement pendant le jeu : la couleur de la note et le bilan suffisent
-function updateTrend() {
-  const e = S.errors; if (e.length < 4) { $('hudTrend').textContent = '—'; return; }
-  const avg = e.reduce((a, b) => a + b, 0) / e.length, el = $('hudTrend');
-  if (avg < -12) { el.textContent = `⏩ Tu presses (${avg.toFixed(0)} ms)`; el.style.color = '#ff922b'; }
-  else if (avg > 12) { el.textContent = `⏪ Tu traînes (+${avg.toFixed(0)} ms)`; el.style.color = '#ff922b'; }
-  else { el.textContent = `✔ Stable (${avg >= 0 ? '+' : ''}${avg.toFixed(0)})`; el.style.color = '#3ddc84'; }
-}
-
 // Bilan de mesure : appelé dans la boucle d'affichage
 function checkMeasures(now) {
   if (S.songPlaying && now > S.songEnd) { stop(); return; }
@@ -133,16 +122,12 @@ function checkMeasures(now) {
     for (const n of m.notes) { if (!n.result) { n.result = { label: 'RATÉ', color: '#ff4d6d', score: 0, miss: true }; gameMiss(); } sum += n.result.score; S.log.push({ pos: n.pos, hand: n.hand, type: n.type, v: n.v, bpm: m.bpm, muted: m.muted, ...n.result }); }
     const acc = m.notes.length ? sum / m.notes.length : 0;
     S.sessionScores.push(acc);
-    if (S.ex.survival) survMeasure(acc);
-    coachMeasure(m, acc);
+    if (S.ex.survival) survMeasure(acc, m.bpm);
     $('hudAcc').textContent = acc.toFixed(0) + ' %';
     $('hudAcc').style.color = acc >= 88 ? '#3ddc84' : acc >= 70 ? '#ffd43b' : '#ff922b';
     if (acc >= 88) { S.streak++; S.maxBpmOk = Math.max(S.maxBpmOk, m.bpm); } else S.streak = 0;
     if (S.loopTarget) loopStep(acc);
     if (!S.ex.survival) $('hudStreak').textContent = Math.min(S.streak, 8) + '/8';
-    if (S.streak >= 8 && S.ex.id !== 'free' && !S.songPlaying && !S.ex.accel && !S.loopTarget && S.bpm < 90 && !$('dlgLevel').open) {
-      S.streak = 0; if (false) toast(`🔥 8 mesures à ≥ 88 % ! <button class="small primary" onclick="setBpm(${nb}); toast('Tempo : ${nb} BPM à la prochaine mesure')">Passer à ${nb} BPM</button>`, 6000);
-    }
   }
   const cur = S.measures.find(m => now >= m.start && now < m.end);
   if (cur) $('hudMeasure').textContent = cur.idx;
@@ -160,33 +145,35 @@ function start() {
     if (!start.retry) { start.retry = true; ctx.resume().then(() => { start.retry = false; if (ctx.state === 'running') start(); else showSoundHelp(); }); setTimeout(() => { if (start.retry) { start.retry = false; showSoundHelp(); } }, 1500); }
     return;
   }
+  cancelWiz();
   if (S.songOn && S.song && !S.demo && +S.songNotes) { const se = songExercise(); if (se) { S.exPrev = S.ex; S.ex = se; } }
-  if (S.ex.sight && !S.demo) { S.ex.bars = sightBars(S.ex.sight); if (S.view !== 'staff') { S.view = 'staff'; saveSettings(); } }
-  if (S.ex.survival && !S.demo) { S.bpm = S.ex.bpm; SURV.lives = 3; SURV.bars = 0; const rec = store.surv?.[S.ex.id]; $('hudStreak').textContent = '❤️❤️❤️'; if (false) toast(`💀 Survie · ❤️❤️❤️${rec ? ` · record ${rec.bpm} BPM` : ''}`, 3000); }
+  if (S.ex.sight) { S.ex.bars = sightBars(S.ex.sight); if (S.view !== 'staff') { S.viewPrev = S.view; S.view = 'staff'; } }
+  if (S.ex.survival && !S.demo) { S.bpm = S.ex.bpm; SURV.lives = 3; SURV.bars = 0; }
   S.sig = S.ex.sig || S.sig; S.sub = S.ex.sub || S.sub; syncUI();
-  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
+  Object.assign(S, { notes: [], measures: [], measureIdx: 0, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, log: [], t0: Date.now(), clickQ: [], score: 0, combo: 0, maxCombo: 0, sessionXP: 0 });
   updateGameHud();
   S.nextMeasureTime = ctx.currentTime + .15;
   S.loopTarget = 0;
   if (typeof preview !== 'undefined' && preview) $('btnSongPreview').onclick();
   if (S.songOn && S.song && !S.demo) songStart(ctx);
-  if (S.loop.on && !S.ex.accel && !S.demo && !S.songPlaying) {                             // mode boucle : on démarre plus lent que l'objectif
+  if (S.loop.on && !S.simple && !S.ex.accel && !S.demo && !S.songPlaying) {                             // mode boucle : on démarre plus lent que l'objectif
     S.loopTarget = S.bpm; S.loopClean = 0; S.loopDone = false;
     S.bpm = Math.max(50, S.bpm - S.loop.drop); syncUI();
   }
   S.running = true; S.bpmStart = S.bpm;
   S.timer = setInterval(scheduler, 25); scheduler();
   $(S.demo ? 'btnListen' : 'btnStart').textContent = '■ Arrêter';
-  $('hudStreak').textContent = '0/8'; $('hudAcc').textContent = '—'; $('hudTrend').textContent = '—';
+  $('hudStreak').textContent = S.ex.survival && !S.demo ? '❤️❤️❤️' : '0/8'; $('toast').hidden = true; $('hudAcc').textContent = '—';
 }
 function stop() {
   S.running = false; clearInterval(S.timer);
+  if (S.viewPrev) { S.view = S.viewPrev; S.viewPrev = null; syncUI(); saveSettings(); }      // lecture à vue : on revient à la vue d'avant
   if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
   if (S.songPlaying) songStop();
   else if (S.ex.accel && S.bpmStart) { S.reachedBpm = S.bpm; S.bpm = S.bpmStart; syncUI(); }   // revenir au tempo de départ
   if (S.master) { S.master.gain.setValueAtTime(0, S.ctx.currentTime); S.accBus.gain.setValueAtTime(0, S.ctx.currentTime); setTimeout(() => { S.master.gain.value = S.vol; S.accBus.gain.value = S.accVol; }, 150); }
   $('btnStart').textContent = '▶ JOUER';
-  if (S.demo) { S.demo = false; $('btnListen').textContent = '👂 Écouter'; FX.judge = null; return; }
+  if (S.demo) { S.demo = false; $('btnListen').textContent = '👂 Écouter'; return; }
   const unlockedBefore = campUnlocked();
   recordSession();
   S.unlockMsg = goalCheck() + campUnlockMsg(unlockedBefore);
@@ -194,6 +181,7 @@ function stop() {
   if (S.log && S.log.length >= 4) addXP(Math.round(S.sessionScores.reduce((a, b) => a + b, 0) / 10));   // bonus de fin de séance
   saveStore();
   showSummary();
+  S.shareEx = { name: S.ex.name, bpm: S.log.length ? Math.max(...S.log.map(n => n.bpm)) : S.bpm };   // pour l'image de partage
   if (S.exPrev) { S.ex = S.exPrev; S.exPrev = null; syncUI(); }
   renderExList();
 }

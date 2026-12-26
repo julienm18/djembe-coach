@@ -121,32 +121,7 @@ function draw() {
   g.globalAlpha = 1;
   g.restore();
 
-  if (FX.miss > .02) {   // vignette rouge sur note ratée
-    g.strokeStyle = `rgba(255,77,109,${FX.miss * .6})`; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, H - 3); FX.miss *= .88;
-  }
   g.textBaseline = 'middle';
-  if (false && S.running && S.combo >= 5) {   // compteur de combo retiré de la piste (reste dans le tableau du haut)
-    const hot = S.combo >= 25;
-    g.textAlign = 'right'; g.font = `800 ${W < 500 ? 20 : 26}px Oxanium,sans-serif`;
-    g.shadowColor = hot ? '#ff6bd5' : '#35e0d0'; g.shadowBlur = 14 + pulse * 10;
-    g.fillStyle = hot ? '#ff9be6' : '#7ff5ea'; g.fillText(`${S.combo} COMBO`, W - 12, 24);
-    g.font = '700 12px Oxanium,sans-serif'; g.fillStyle = '#ffdf8e'; g.fillText(`MULTIPLICATEUR ×${comboMult()}`, W - 12, 46);
-    g.shadowBlur = 0; g.textAlign = 'left';
-  }
-  if (FX.burst && pnow - FX.burst.at < 1100) {
-    const a = (pnow - FX.burst.at) / 1100, s = 1;
-    g.save(); g.globalAlpha = 1 - a; g.translate(W - 12, H - 18); g.scale(s, s); g.textAlign = 'right';
-    g.font = `800 ${W < 500 ? 16 : 20}px Oxanium,sans-serif`; g.shadowColor = '#ff6bd5'; g.shadowBlur = 30; g.fillStyle = '#ffdf8e';
-    g.fillText(FX.burst.text, 0, 0); g.restore(); g.textAlign = 'left';
-  }
-  if (FX.judge && pnow - FX.judge.at < 700) {
-    const a = (pnow - FX.judge.at) / 700, s = 1 + .15 * Math.max(0, 1 - a * 7);
-    const px = hitX + 34;
-    g.save(); g.globalAlpha = a < .6 ? 1 : 1 - (a - .6) / .4; g.translate(px, 26); g.scale(s, s); g.textAlign = 'center';
-    g.font = `800 ${W < 500 ? 20 : 24}px Oxanium,sans-serif`; g.shadowColor = FX.judge.color; g.shadowBlur = 10; g.fillStyle = FX.judge.color;
-    g.textAlign = 'left'; g.fillText(FX.judge.label, 0, 0); const lw = g.measureText(FX.judge.label).width; g.shadowBlur = 0;
-    g.font = '700 13px Oxanium,sans-serif'; g.fillStyle = '#eef0ff'; g.fillText(FX.judge.detail, lw + 8, 1); g.restore(); g.textAlign = 'left';
-  }
   if (S.running && S.loopTarget) {
     g.fillStyle = S.loopDone ? '#3dff9a' : '#f2b84b'; g.font = '700 13px Oxanium,sans-serif'; g.textAlign = 'right';
     g.fillText(S.loopDone ? `🎯 OBJECTIF ${S.loopTarget} BPM ATTEINT` : `🔁 BOUCLE ${S.bpm} → ${S.loopTarget} BPM · ${S.loopClean}/2`, W - 12, H - 14); g.textAlign = 'left';
@@ -194,12 +169,12 @@ function loopStep(acc) {
   if (acc >= 88) {
     if (++S.loopClean >= 2) {
       S.loopClean = 0;
-      if (S.bpm < S.loopTarget) { S.bpm = Math.min(S.loopTarget, S.bpm + 2); popup('+2 BPM', '#3ddc84', `${S.bpm} BPM`); }
-      else if (!S.loopDone) { S.loopDone = true; popup('🎯 OBJECTIF', '#3ddc84', `${S.loopTarget} BPM maîtrisé`); }
+      if (S.bpm < S.loopTarget) { S.bpm = Math.min(S.loopTarget, S.bpm + 2); }
+      else if (!S.loopDone) { S.loopDone = true; }
     }
   } else if (acc < 70) {
     S.loopClean = 0;
-    if (S.bpm > 50) { S.bpm = Math.max(50, S.bpm - 2); S.loopDone = false; popup('−2 BPM', '#ff922b', `${S.bpm} BPM`); }
+    if (S.bpm > 50) { S.bpm = Math.max(50, S.bpm - 2); S.loopDone = false; }
   }
   syncUI();
 }
@@ -215,7 +190,7 @@ function syncLoopUI() {
 function syncUI() {
   syncLoopUI();
   $('bpm').value = S.bpm; $('bpmVal').textContent = Math.round(S.bpm * 10) / 10;
-  $('mute').value = S.mute; $('accomp').value = S.accomp; $('accVol').value = S.accVol; $('clickSound').value = S.clickSound; $('voice').checked = S.voice; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
+  $('mute').value = S.mute; $('accomp').value = S.accomp; $('accVol').value = S.accVol; $('clickSound').value = S.clickSound; $('vTrack').classList.toggle('sel', S.view !== 'staff'); $('vStaff').classList.toggle('sel', S.view === 'staff'); $('sig').value = S.sig; $('subdiv').value = S.sub; $('accent').checked = S.accent;
   $('th').value = S.th; $('thVal').textContent = (+S.th).toFixed(2);
   $('meterTh').style.left = Math.min(100, S.th / .6 * 100) + '%';
   $('cool').value = S.cool; $('coolVal').textContent = S.cool;
@@ -237,7 +212,6 @@ const setView = v => { S.view = v; syncUI(); saveSettings(); };
 $('vTrack').onclick = () => setView('track');
 $('vStaff').onclick = () => setView('staff');
 $('clickSound').onchange = e => { S.clickSound = e.target.value; saveSettings(); const c = ensureCtx(); click(c.currentTime + .05, 2); click(c.currentTime + .45, 1); };
-$('voice').onchange = e => { S.voice = e.target.checked; saveSettings(); if (S.voice) speakCount(1); };
 $('loopOn').onchange = e => { S.loop.on = e.target.checked; syncUI(); saveSettings(); };
 $('loopDrop').onchange = e => { S.loop.drop = +e.target.value; saveSettings(); };
 $('loopBar').onchange = e => { S.loop.bar = +e.target.value; saveSettings(); };
@@ -256,8 +230,6 @@ $('sumClose').onclick = () => $('dlgSum').close();
 $('sumAgain').onclick = () => { $('dlgSum').close(); start(); };
 $('btnAutoTh').onclick = autoThreshold;
 $('btnLearn').onclick = learnPitch;
-$('lvlYes').onclick = () => { setBpm(Math.min(90, S.bpm + 5)); $('dlgLevel').close(); };
-$('lvlNo').onclick = () => $('dlgLevel').close();
 $('btnFull').onclick = () => {
   const el = document.documentElement;
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -398,6 +370,7 @@ if (!standalone) $('btnInstall').hidden = false;   // toujours proposé : invite
 $('btnInstall').onclick = async () => {
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('btnInstall').hidden = true; return; }
   const isAndroid = /Android/.test(ua);
+  $('installTitle').textContent = '📲 Installer l’appli';
   $('installBody').innerHTML = isAndroid
     ? `<p>Sur Android, dans <b>Chrome</b> :</p><ol><li>Touche le menu <b>⋮</b> en haut à droite.</li><li>Choisis <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li><li>Confirme : l'icône apparaît avec tes applis.</li></ol><p class="hint">Samsung Internet : menu ☰ → Ajouter la page à → Écran d'accueil. Firefox : menu ⋮ → Installer.</p>`
     : isIOS

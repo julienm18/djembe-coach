@@ -121,8 +121,8 @@ const S = {               // état global
   th: .10, cool: 100, latency: 0, ignorePitch: false, bal: .55,
   running: false, ctx: null, master: null, micNode: null, micOn: false,
   nextMeasureTime: 0, measureIdx: 0, notes: [], measures: [], timer: null,
-  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, micDevice: '', songNotes: '2', songSig: '4/4', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', voice: false, errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, popups: [], flashes: [], log: [], t0: 0,
-  calib: null, levelOffered: false,
+  loop: { on: false, bar: 0, drop: 10 }, fx: true, guide: '0', guideMic: false, feetMode: 'guide', songClick: false, songVol: .8, songSpeed: 1, micDevice: '', songNotes: '2', songSig: '4/4', instrument: 'djembe', balBy: {}, djVol: .8, view: 'track', accomp: '0', accVol: .6, clickSound: 'bip', errors: [], streak: 0, sessionScores: [], maxBpmOk: 0, flashes: [], log: [], t0: 0,
+  calib: null,
 };
 
 // ---------- Persistance ----------
@@ -130,5 +130,5 @@ const LS = 'djembeCoach.v1';
 const loadStore = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
 let store = loadStore();
 const saveStore = () => localStorage.setItem(LS, JSON.stringify(store));
-if (store.settings) Object.assign(S, store.settings);
-const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, voice:S.voice, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice, songNotes:S.songNotes, songSig:S.songSig, touch:S.touch, coach:S.coach, simple:S.simple }; saveStore(); };
+if (store.settings) { delete store.settings.voice; delete store.settings.coach; Object.assign(S, store.settings); }
+const saveSettings = () => { store.settings = { th:S.th, cool:S.cool, latency:S.latency, ignorePitch:S.ignorePitch, bal:S.bal, vol:S.vol, accent:S.accent, loop:S.loop, mute:S.mute, view:S.view, clickSound:S.clickSound, accomp:S.accomp, accVol:S.accVol, fx:S.fx, guide:S.guide, guideMic:S.guideMic, djVol:S.djVol, feetMode:S.feetMode, instrument:S.instrument, balBy:S.balBy, songClick:S.songClick, songVol:S.songVol, songSpeed:S.songSpeed, micDevice:S.micDevice, songNotes:S.songNotes, songSig:S.songSig, touch:S.touch, simple:S.simple }; saveStore(); };

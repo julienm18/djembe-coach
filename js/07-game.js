@@ -21,8 +21,7 @@ function addXP(n) {
   const after = levelOf(store.xp);
   renderPlayer();
   if (after > before) {
-    const [, name, col] = rankOf(after);
-    $('luLevel').textContent = after; $('luRank').textContent = `Rang ${name}`;
+    const [, name] = rankOf(after);
     saveStore(); toast(`⬆️ Niveau ${after} · Rang ${name}`, 2500);
   }
 }
@@ -78,7 +77,7 @@ function campUnlockMsg(before) {
 function campGo(id) {
   const ex = EXERCISES.find(e => e.id === id); if (!ex) return;
   if (S.running) stop();
-  S.ex = ex; autoDunun(ex); S.sig = ex.sig; S.sub = ex.sub; if (ex.bpm) S.bpm = ex.bpm;
+  S.ex = ex; autoDunun(ex); S.sig = ex.sig || S.sig || '4/4'; S.sub = ex.sub || S.sub || 1; if (ex.bpm) S.bpm = ex.bpm;
   ['dlgCamp', 'dlgSum'].forEach(d => $(d).open && $(d).close());
   syncUI(); renderExList(); saveSettings();
   document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });

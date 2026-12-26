@@ -10,6 +10,8 @@ function unlockAudio() {
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, function once() { unlockAudio(); removeEventListener(ev, once, true); }, true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ctx && S.ctx.state !== 'running') S.ctx.resume(); });
 function showSoundHelp() {
+  $('installTitle').textContent = '🔊 Problème de son';
+  if ($('dlgInstall').open) return;
   $('installBody').innerHTML = `<p><b>Le son n'a pas démarré.</b></p><ol>
     <li>Monte le <b>volume</b> du téléphone.</li>
     <li>iPhone : désactive le <b>mode silencieux</b> (bouton sur le côté ou Centre de contrôle).</li>
@@ -31,13 +33,20 @@ $('track').addEventListener('pointerdown', e => {
 
 
 // ---------- (C) Calibrage complet guidé : silence → 4 graves → 4 aigus, règle seuil + équilibre ----------
+function cancelWiz() {                                      // calibrage interrompu : on rend le micro au jeu et on remet le seuil
+  if (!S.wiz) return;
+  if (S.wiz.th0 != null) { S.th = S.wiz.th0; sendDetector(); }
+  S.wiz = null;
+}
 function calibAll(say, done) {
   if (S.running) stop();
+  if (S.wiz) return;
   if (!S.micOn) { say('⚠ Active d’abord le micro.'); return; }
-  const noise = [], bass = [], tone = [], N = 4, I = instr();
-  S.wiz = { onLevel: l => noise.push(l) };
+  const noise = [], bass = [], tone = [], N = 4, I = instr(), th0 = S.th;
+  const w1 = S.wiz = { onLevel: l => noise.push(l) };
   say('🤫 Silence total pendant 3 secondes…');
   setTimeout(() => {
+    if (S.wiz !== w1) return;                                              // assistant fermé entre-temps
     const nMax = Math.max(...noise, .002);
     S.th = Math.max(.01, Math.min(.6, nMax * 2.5)); sendDetector();          // seuil bas provisoire pour tout capter
     const need = I.single ? 2 * N : N;
@@ -57,12 +66,12 @@ function calibAll(say, done) {
       }
       syncUI(); sendDetector(); saveSettings(); say(txt); done?.(true);
     };
-    S.wiz = { onHit: (r, pk) => {
+    const w2 = S.wiz = { th0, onHit: (r, pk) => {
       const toBass = bass.length < need; (toBass ? bass : tone).push({ r, pk });
       S.flashes.push({ kind: toBass ? 'bass' : 'tone', at: performance.now() }); navigator.vibrate?.(20);
       if (bass.length >= need && (I.single || tone.length >= N)) finish(); else step();
     } };
-    setTimeout(() => { if (S.wiz?.onHit) { S.wiz = null; say('✖ Pas assez de frappes entendues. Rapproche le micro (30–50 cm) et recommence.'); done?.(false); } }, 30000);
+    setTimeout(() => { if (S.wiz === w2) { S.wiz = null; S.th = th0; sendDetector(); say('✖ Pas assez de frappes entendues. Rapproche le micro (30–50 cm) et recommence.'); done?.(false); } }, 30000);
   }, 3000);
 }
 $('btnCalibAll').onclick = () => calibAll(t => $('calibAllMsg').innerHTML = t);
@@ -109,7 +118,7 @@ $('wzBody').onclick = async e => {
   if (b.id === 'wzPlay') { unlockAudio(); const c = S.ctx, t = c.currentTime + .1; [0, .3, .6, .75, .9].forEach((d, i) => INSTR[i % 3 === 0 ? 'djBass' : 'djTone'](c, t + d, .9)); }
   if (b.id === 'wzHeard') wzStep(2);
   if (b.id === 'wzNot') $('wzTip').innerHTML = `Vérifie : volume monté${isIOS ? ', mode silencieux coupé' : ''}, page ouverte dans <b>Safari ou Chrome</b> (pas dans Messenger / Instagram). Puis retouche 🔊. <button id="wzHeard2" class="small">Continuer quand même</button>`;
-  if (b.id === 'wzHeard2' || b.id === 'wzNext' || b.id === 'wzSkip') wzStep(3);
+  if (b.id === 'wzHeard2' || b.id === 'wzNext' || b.id === 'wzSkip') { cancelWiz(); wzStep(3); }
   if (b.id === 'wzMic') {
     b.disabled = true; if (!S.micOn) await toggleMic();
     if (!S.micOn) { $('wzMsg').innerHTML = '✖ Micro refusé ou indisponible. Autorise le micro dans le navigateur, ou passe cette étape.'; b.disabled = false; return; }
@@ -117,7 +126,7 @@ $('wzBody').onclick = async e => {
   }
   if (b.id === 'wzGo') { store.welcomed = true; saveStore(); $('dlgWelcome').close(); campGo('n1'); }
 };
-$('wzClose').onclick = () => { store.welcomed = true; saveStore(); if (S.wiz) S.wiz = null; $('dlgWelcome').close(); };
+$('wzClose').onclick = () => { store.welcomed = true; saveStore(); cancelWiz(); $('dlgWelcome').close(); };
 $('btnHelp').onclick = () => { wzStep(0); $('dlgWelcome').showModal(); };
 if (!store.welcomed && !(store.history && Object.keys(store.history).length)) { wzStep(0); $('dlgWelcome').showModal(); }
 
