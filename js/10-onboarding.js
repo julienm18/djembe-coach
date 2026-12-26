@@ -150,7 +150,7 @@ function wzStep(n) {
     <p class="hint">Sans casque, l'appli ignore le clic. Un casque filaire ou Bluetooth aide si le clic est fort.</p><button id="wzSkip" class="small">Passer (régler plus tard)</button>`);
   if (n === 3) wzShow(`<h3>🚀 C'est parti !</h3><p>Premier exercice : <b>Niv. 1 — Pulsation régulière</b>.</p><ul class="wzlist">
     <li><b>👂 Écouter</b> : l'appli joue l'exercice pour toi.</li><li><b>▶ JOUER</b> : 1 mesure de décompte, puis à toi.</li><li><b>🗺️ Campagne</b> : débloque les niveaux suivants.</li></ul>
-    <button id="wzGo" class="big primary">▶ Commencer</button>`);
+    ${S.instrument === 'djembe' ? '<button id="wzGest" class="big">🖐️ Voir les gestes</button>' : ''}<button id="wzGo" class="big primary">▶ Commencer</button>`);
 }
 $('wzBody').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -169,6 +169,7 @@ $('wzBody').onclick = async e => {
     if (!S.micOn) { $('wzMsg').innerHTML = '✖ Micro refusé ou indisponible. Autorise le micro dans le navigateur, ou passe cette étape.'; b.disabled = false; return; }
     calibAll(t => $('wzMsg').innerHTML = t, ok => { b.disabled = false; b.textContent = ok ? '🔁 Recalibrer' : '🔁 Réessayer'; if (ok) $('wzMsg').insertAdjacentHTML('beforeend', '<br><button id="wzNext" class="big primary">Suivant</button>'); });
   }
+  if (b.id === 'wzGest') openGestes();
   if (b.id === 'wzGo') { store.welcomed = true; saveStore(); $('dlgWelcome').close(); campGo('n1'); }
 };
 $('wzClose').onclick = () => { store.welcomed = true; saveStore(); cancelWiz(); $('dlgWelcome').close(); };

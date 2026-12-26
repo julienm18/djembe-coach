@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -74,6 +74,7 @@
   <aside class="panel" id="panel">
     <div class="menu-head"><b>Exercices et réglages</b><button id="btnMenuClose" class="small primary">✕ Retour au jeu</button></div>
     <div class="modesw"><span>Réglages :</span><button id="modeSimple" class="small">🙂 Simple</button><button id="modeExpert" class="small">🛠️ Expert</button></div>
+    <button id="btnGest" class="wide gest-btn">🖐️ Les gestes : basse, tonique, claquée</button>
     <details class="sec" open><summary>🎵 Mon instrument</summary>
       <label class="row">Instrument
         <select id="instrument"><option value="djembe">Djembé</option><option value="cajon">Cajón</option><option value="darbouka">Darbouka</option><option value="congas">Congas</option><option value="pad">Pad d’entraînement</option><option value="drums">Batterie (kit)</option></select></label>
@@ -186,6 +187,14 @@
   <div id="wzDots" class="wzdots"></div>
   <div id="wzBody"></div>
 </dialog>
+<dialog id="dlgGest">
+  <h3>🖐️ Les gestes du djembé</h3>
+  <div id="gestTabs"></div>
+  <div id="gestBody"></div>
+  <p class="hint">Zone colorée : là où la main touche la peau. Flèche : la main rebondit. Fais pareil avec l’autre main. Retire tes bagues, et arrête-toi si tu as mal.</p>
+  <p id="gestPause" class="hint" hidden>Partie en pause : arrête-la pour écouter les sons.</p>
+  <div class="dlg-actions"><button id="gestClose" class="big primary">Fermer</button></div>
+</dialog>
 <dialog id="dlgInstall">
   <h3 id="installTitle">📲 Installer l'appli</h3>
   <div id="installBody"></div>
@@ -244,16 +253,17 @@
   <div class="dlg-actions"><button id="sumShare" class="big">📤 Partager</button><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="js/01-core.js?v=51"></script>
-<script src="js/02-audio.js?v=51"></script>
-<script src="js/03-engine.js?v=51"></script>
-<script src="js/04-summary.js?v=51"></script>
-<script src="js/05-ui.js?v=51"></script>
-<script src="js/06-editor.js?v=51"></script>
-<script src="js/07-game.js?v=51"></script>
-<script src="js/08-instruments.js?v=51"></script>
-<script src="js/09-song.js?v=51"></script>
-<script src="js/10-onboarding.js?v=51"></script>
-<script src="js/11-progress.js?v=51"></script>
+<script src="js/01-core.js?v=52"></script>
+<script src="js/02-audio.js?v=52"></script>
+<script src="js/03-engine.js?v=52"></script>
+<script src="js/04-summary.js?v=52"></script>
+<script src="js/05-ui.js?v=52"></script>
+<script src="js/06-editor.js?v=52"></script>
+<script src="js/07-game.js?v=52"></script>
+<script src="js/08-instruments.js?v=52"></script>
+<script src="js/09-song.js?v=52"></script>
+<script src="js/10-onboarding.js?v=52"></script>
+<script src="js/11-progress.js?v=52"></script>
+<script src="js/12-gestures.js?v=52"></script>
 </body>
 </html>

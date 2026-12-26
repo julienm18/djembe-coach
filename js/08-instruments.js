@@ -26,6 +26,7 @@ function applyInstrument() {
   $('padTone').firstChild.textContent = I.single ? 'FRAPPE' : I.high.split(' ')[0].toUpperCase();
   $('padBass').firstChild.textContent = I.single ? 'FRAPPE' : I.low.split(' ')[0].toUpperCase();
   $('instrument').value = S.instrument;
+  $('btnGest').hidden = S.instrument !== 'djembe';
   $('instrHint').innerHTML = I.single ? 'Un seul son : la hauteur est ignorée, seul le placement est noté.'
     : `Son grave = <b>${esc(I.low)}</b> (→ grosse caisse) · son aigu = <b>${esc(I.high)}</b> (→ caisse claire). Dans les exercices, « Basse » = grave et « Tonique » = aigu.`;
   sendDetector();

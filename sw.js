@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (toujours la dernière version en ligne), cache en secours (hors ligne).
 const CACHE = 'djembe-coach-v4';
-const SHELL = ['./', 'index.html', 'style.css', 'js/01-core.js', 'js/02-audio.js', 'js/03-engine.js', 'js/04-summary.js', 'js/05-ui.js', 'js/06-editor.js', 'js/07-game.js', 'js/08-instruments.js', 'js/09-song.js', 'js/10-onboarding.js', 'js/11-progress.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'style.css', 'js/01-core.js', 'js/02-audio.js', 'js/03-engine.js', 'js/04-summary.js', 'js/05-ui.js', 'js/06-editor.js', 'js/07-game.js', 'js/08-instruments.js', 'js/09-song.js', 'js/10-onboarding.js', 'js/11-progress.js', 'js/12-gestures.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
