@@ -168,6 +168,7 @@ function start() {
 function stop() {
   S.running = false; clearInterval(S.timer);
   if (S.paused) endPause();
+  S.notes = []; FX.parts = []; FX.judge = null; FX.burst = null;      // piste propre à l'arrêt (le bilan utilise S.log)
   if (S.viewPrev) { S.view = S.viewPrev; S.viewPrev = null; syncUI(); saveSettings(); }      // lecture à vue : on revient à la vue d'avant
   if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
   if (S.songPlaying) songStop();
