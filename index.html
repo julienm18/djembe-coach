@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="stylesheet" href="style.css?v=50">
 </head>
 <body>
 <div class="bgfx" aria-hidden="true"></div>
@@ -42,7 +42,8 @@
   <section class="stage">
     <div class="stagehead">
       <div><small>EXERCICE</small><h1 id="hudEx">—</h1></div>
-      <div class="views"><button id="vTrack" class="sel">🎯 Piste</button><button id="vStaff">🎼 Partition</button></div>
+      <div class="views"><button id="vTrack" class="sel">🎯<span> Piste</span></button><button id="vStaff">🎼<span> Partition</span></button></div>
+      <button id="btnMenu" class="menu-btn">☰ Menu</button>
     </div>
     <div class="hud">
       <div class="score"><span class="lbl">Score</span><span id="hudScore">0</span></div>
@@ -51,7 +52,9 @@
       <div><span class="lbl">Série ≥88 %</span><span id="hudStreak">0/8</span></div>
       <div><span class="lbl">Mesure</span><span id="hudMeasure">0</span></div>
     </div>
-    <div class="arena"><canvas id="track"></canvas><div id="toast" class="toast" hidden></div></div>
+    <div class="arena"><canvas id="track"></canvas><div id="toast" class="toast" hidden></div>
+      <div id="pauseBox" class="pausebox" hidden><b id="pauseNum"></b><div id="pauseBtns"><button id="pauseGo" class="big primary">▶ Reprendre</button><button id="pauseStop" class="big">■ Arrêter</button></div></div>
+    </div>
     <div class="pads">
       <button class="pad tone" id="padTone">TONIQUE<small>touche J</small></button>
       <button class="pad bass" id="padBass">BASSE<small>touche F</small></button>
@@ -68,7 +71,8 @@
     </div>
   </section>
 
-  <aside class="panel">
+  <aside class="panel" id="panel">
+    <div class="menu-head"><b>Exercices et réglages</b><button id="btnMenuClose" class="small primary">✕ Retour au jeu</button></div>
     <div class="modesw"><span>Réglages :</span><button id="modeSimple" class="small">🙂 Simple</button><button id="modeExpert" class="small">🛠️ Expert</button></div>
     <details class="sec" open><summary>🎵 Mon instrument</summary>
       <label class="row">Instrument
@@ -240,16 +244,16 @@
   <div class="dlg-actions"><button id="sumShare" class="big">📤 Partager</button><button id="sumAgain" class="big">↻ Rejouer</button><button id="sumClose" class="big primary">Fermer</button></div>
 </dialog>
 
-<script src="js/01-core.js?v=49"></script>
-<script src="js/02-audio.js?v=49"></script>
-<script src="js/03-engine.js?v=49"></script>
-<script src="js/04-summary.js?v=49"></script>
-<script src="js/05-ui.js?v=49"></script>
-<script src="js/06-editor.js?v=49"></script>
-<script src="js/07-game.js?v=49"></script>
-<script src="js/08-instruments.js?v=49"></script>
-<script src="js/09-song.js?v=49"></script>
-<script src="js/10-onboarding.js?v=49"></script>
-<script src="js/11-progress.js?v=49"></script>
+<script src="js/01-core.js?v=50"></script>
+<script src="js/02-audio.js?v=50"></script>
+<script src="js/03-engine.js?v=50"></script>
+<script src="js/04-summary.js?v=50"></script>
+<script src="js/05-ui.js?v=50"></script>
+<script src="js/06-editor.js?v=50"></script>
+<script src="js/07-game.js?v=50"></script>
+<script src="js/08-instruments.js?v=50"></script>
+<script src="js/09-song.js?v=50"></script>
+<script src="js/10-onboarding.js?v=50"></script>
+<script src="js/11-progress.js?v=50"></script>
 </body>
 </html>

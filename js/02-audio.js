@@ -2,9 +2,10 @@
 /* Djembé Coach — Moteur audio, accompagnement, sons du djembé */
 // ---------- Audio ----------
 function ensureCtx() {
-  if (S.ctx) { if (S.ctx.state !== 'running' && S.ctx.state !== 'closed') S.ctx.resume(); return S.ctx; }
+  if (S.ctx) { if (!S.paused && S.ctx.state !== 'running' && S.ctx.state !== 'closed') S.ctx.resume(); return S.ctx; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   S.ctx = ctx;
+  ctx.onstatechange = () => { if (S.running && !S.paused && ctx.state !== 'running') pauseGame(); };   // appel, Siri, autre appli…
   S.out = ctx.createDynamicsCompressor();                       // limiteur : évite la saturation quand morceau + djembé + clic s'additionnent
   S.out.threshold.value = -4; S.out.knee.value = 2; S.out.ratio.value = 20; S.out.attack.value = .002; S.out.release.value = .12;
   S.out.connect(ctx.destination);

@@ -5,10 +5,55 @@ function unlockAudio() {
   const ctx = ensureCtx();
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // iPhone : joue même en mode silencieux
   try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch {}
-  if (ctx.state !== 'running') ctx.resume();
+  if (!S.paused && ctx.state !== 'running') ctx.resume();
 }
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, function once() { unlockAudio(); removeEventListener(ev, once, true); }, true));
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ctx && S.ctx.state !== 'running') S.ctx.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (S.running) pauseGame(); }
+  else if (S.ctx && !S.paused && S.ctx.state !== 'running') S.ctx.resume();
+});
+
+// ---------- Pause : l'horloge audio est gelée, donc notes, clic et morceau s'arrêtent et repartent ensemble ----------
+const PAUSE = { at: 0, timer: 0, direct: false };
+function pauseGame() {
+  if (!S.running) return;
+  clearTimeout(PAUSE.timer);
+  if (!S.paused) { S.paused = true; PAUSE.at = Date.now(); }
+  S.ctx.suspend().catch(() => {});
+  $('pauseNum').textContent = ''; $('pauseBtns').hidden = false; $('pauseBox').hidden = false;
+}
+function resumeGame() {                                     // 3 · 2 · 1 puis reprise exactement où on en était
+  if (!S.paused || $('pauseBtns').hidden) return;
+  closeMenu();
+  let n = PAUSE.direct ? 0 : 3;
+  $('pauseBtns').hidden = true;
+  const step = () => {
+    if (!S.paused) return;
+    if (n > 0) { $('pauseNum').textContent = n--; PAUSE.timer = setTimeout(step, 600); return; }
+    S.ctx.resume().catch(() => {});
+    const t0 = Date.now(), check = () => {
+      if (!S.paused) return;
+      if (S.ctx.state === 'running') { PAUSE.direct = false; endPause(); }
+      else if (Date.now() - t0 < 1000) PAUSE.timer = setTimeout(check, 30);
+      else { PAUSE.direct = true; pauseGame(); }            // le téléphone exige un toucher : le prochain relance sans décompte
+    };
+    check();
+  };
+  step();
+}
+function endPause() {
+  clearTimeout(PAUSE.timer);
+  S.paused = false; S.t0 += Date.now() - PAUSE.at; $('pauseBox').hidden = true;
+  if (S.ctx.state !== 'running') S.ctx.resume().catch(() => {});
+}
+$('pauseGo').onclick = resumeGame;
+$('pauseStop').onclick = () => stop();
+
+// ---------- Menu (téléphone et tablette) : exercices et réglages à part de l'écran de jeu ----------
+function closeMenu() { document.body.classList.remove('menu'); }
+$('btnMenu').onclick = () => { if (S.running) pauseGame(); document.body.classList.add('menu'); $('panel').scrollTop = 0; };
+$('btnMenuClose').onclick = () => closeMenu();
+addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 function showSoundHelp() {
   $('installTitle').textContent = '🔊 Problème de son';
   if ($('dlgInstall').open) return;

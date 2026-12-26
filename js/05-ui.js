@@ -4,6 +4,7 @@
 const cv = $('track'), g = cv.getContext('2d');
 function resize() { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); }
 addEventListener('resize', resize); resize();
+if ('ResizeObserver' in window) new ResizeObserver(resize).observe(cv);      // la piste suit la place disponible
 
 // ---------- Effets de jeu (particules, jugement, combo, secousse) ----------
 const FX = { parts: [], judge: null, shake: 0, miss: 0, lanes: { tone: 0, bass: 0, any: 0 }, hitX: 0, burst: null };
@@ -138,7 +139,7 @@ function draw() {
   if (!S.running && !S.calib) {
     g.textAlign = 'center'; g.font = '700 18px Oxanium,sans-serif'; g.fillStyle = '#ffdf8e';
     g.fillText('▶ APPUIE SUR JOUER', W / 2, H / 2 - 8);
-    g.font = '500 13px Inter,sans-serif'; g.fillStyle = '#8e93c0'; g.fillText('Puis tape sur la piste, les pads ou F / J', W / 2, H / 2 + 16); g.fillText('Pas besoin de micro ni de casque pour commencer', W / 2, H / 2 + 34); g.textAlign = 'left';
+    if (!feet && H >= 200) { g.font = '500 13px Inter,sans-serif'; g.fillStyle = '#8e93c0'; g.fillText('Puis tape sur la piste, les pads ou F / J', W / 2, H / 2 + 16); g.fillText('Pas besoin de micro ni de casque pour commencer', W / 2, H / 2 + 34); } g.textAlign = 'left';
   }
 }
 
@@ -159,7 +160,7 @@ function renderExList() {
       e.onclick = ev => { ev.stopPropagation(); openEditor(ex.custom); }; b.prepend(e);
     }
     if (ex === S.ex) b.classList.add('sel');
-    b.onclick = () => { const was = S.running; if (was) stop(); S.ex = ex; autoDunun(ex); if (ex.sig) { S.sig = ex.sig; S.sub = ex.sub; } syncUI(); renderExList(); if (was) start(); };
+    b.onclick = () => { const was = S.running && !S.paused; if (S.running) stop(); closeMenu(); S.ex = ex; autoDunun(ex); if (ex.sig) { S.sig = ex.sig; S.sub = ex.sub; } syncUI(); renderExList(); if (was) start(); };
     $('exList').appendChild(b);
   });
   $('exList').appendChild(nb);
@@ -342,7 +343,7 @@ $('dashClose').onclick = () => $('dlgDash').close();
 $('dashReset').onclick = () => { if (confirm('Effacer tout l’historique ?')) { store.history = {}; store.sessions = []; saveStore(); $('btnDash').onclick(); } };
 
 // Pads tactiles & clavier (entraînement sans micro, ou test)
-const tap = kind => { ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' && !instr().single ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, human(.85)); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
+const tap = kind => { if (S.paused) return; ensureCtx(); if (!S.micOn) INSTR[kind === 'bass' && !instr().single ? 'djBass' : 'djTone'](S.ctx, S.ctx.currentTime, human(.85)); onHit(S.ctx.currentTime, S.ignorePitch ? null : kind, false); };
 const padDown = kind => e => { e.preventDefault(); tap(kind); };
 $('padTone').addEventListener('pointerdown', padDown('tone'));
 $('padBass').addEventListener('pointerdown', padDown('bass'));
@@ -352,7 +353,7 @@ addEventListener('keydown', e => {
   if (k === 'f') tap('bass'); else if (k === 'j') tap('tone');
   else if (k === 'c' || k === 'arrowleft' || k === 'pageup') { e.preventDefault(); footTap('hhf'); }
   else if (k === 'b' || k === 'arrowright' || k === 'pagedown') { e.preventDefault(); footTap('kick'); }
-  else if (k === ' ') { e.preventDefault(); S.running ? stop() : start(); }
+  else if (k === ' ') { e.preventDefault(); S.paused ? resumeGame() : S.running ? stop() : start(); }
 });
 
 renderExList(); syncUI();

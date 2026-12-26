@@ -76,7 +76,7 @@ function sendDetector() { if (S.micNode) S.micNode.port.postMessage({ th: S.th, 
 // ---------- Jugement des frappes ----------
 const WIN = .15;                         // fenêtre max de rattachement (s)
 function onHit(rawTime, kind, fromMic, pk) {
-  if (S.demo) return;
+  if (S.demo || S.paused) return;
   if (!S.ctx) return;
   const t = rawTime - S.latency / 1000 - (fromMic ? 0 : 0);
   S.flashes.push({ kind: kind || 'any', at: performance.now() });
@@ -167,6 +167,7 @@ function start() {
 }
 function stop() {
   S.running = false; clearInterval(S.timer);
+  if (S.paused) endPause();
   if (S.viewPrev) { S.view = S.viewPrev; S.viewPrev = null; syncUI(); saveSettings(); }      // lecture à vue : on revient à la vue d'avant
   if (S.loopTarget) { S.bpm = S.loopTarget; S.loopTarget = 0; syncUI(); }
   if (S.songPlaying) songStop();

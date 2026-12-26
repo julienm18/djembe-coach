@@ -109,6 +109,7 @@ let preview = null;
 $('btnSongPreview').onclick = () => {
   if (preview) { try { preview.src.stop(); } catch {} preview = null; $('btnSongPreview').textContent = '▶ Écouter'; $('btnSongTap').disabled = true; return; }
   if (!S.song) { songMsg('Charge d’abord un morceau.'); return; }
+  if (S.running) stop();
   const ctx = ensureCtx(), src = ctx.createBufferSource(); src.buffer = S.song; src.connect(songBus());
   const t0 = ctx.currentTime + .1; src.start(t0);
   preview = { src, t0, taps: [] }; src.onended = () => { if (preview?.src === src) $('btnSongPreview').onclick(); };

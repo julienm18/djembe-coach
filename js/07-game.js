@@ -77,6 +77,7 @@ function campUnlockMsg(before) {
 function campGo(id) {
   const ex = EXERCISES.find(e => e.id === id); if (!ex) return;
   if (S.running) stop();
+  closeMenu();
   S.ex = ex; autoDunun(ex); S.sig = ex.sig || S.sig || '4/4'; S.sub = ex.sub || S.sub || 1; if (ex.bpm) S.bpm = ex.bpm;
   ['dlgCamp', 'dlgSum'].forEach(d => $(d).open && $(d).close());
   syncUI(); renderExList(); saveSettings();
@@ -120,6 +121,7 @@ $('djVol').oninput = e => { S.djVol = +e.target.value; if (S.djBus) S.djBus.gain
 
 // ---------- Mode 4 membres : pieds ----------
 function footTap(kind) {
+  if (S.paused) return;
   ensureCtx();
   if (!S.micOn || S.guideMic) INSTR[kind === 'kick' ? 'footKick' : 'footHat'](S.ctx, S.ctx.currentTime, human(.85));
   if (S.feetMode === 'score') onHit(S.ctx.currentTime, kind, false);   // mode guidé : le pad joue juste le son
